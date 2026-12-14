@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS history(at TEXT, actor TEXT, action TEXT, ref TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS activity(at TEXT, kind TEXT, source TEXT);
+
+CREATE TABLE IF NOT EXISTS uploads(name TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, bytes BLOB NOT NULL, created TEXT NOT NULL);

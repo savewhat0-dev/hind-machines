@@ -1,0 +1,465 @@
+const http = require("node:http"),
+  fs = require("node:fs"),
+  crypto = require("node:crypto"),
+  { DatabaseSync } = require("node:sqlite");
+process.chdir(__dirname);
+const E = process.env,
+  port = +(E.PORT || 3187),
+  origin = E.PUBLIC_ORIGIN || "http://localhost:" + port,
+  live = E.MODE === "production",
+  sms = !!E.TWILIO_VERIFY_SID,
+  gateway = !!E.RAZORPAY_KEY_ID;
+if (E.RENDER && !live) throw Error("Simulator is local only");
+if (
+  live &&
+  (!E.ADMIN_USER ||
+    !E.ADMIN_PASSWORD ||
+    E.ADMIN_PASSWORD.length < 16 ||
+    !sms ||
+    !gateway ||
+    !E.GOOGLE_CLIENT_ID ||
+    !origin.startsWith("https://") ||
+    !E.RAZORPAY_KEY_ID.startsWith("rzp_live_") ||
+    !E.SERVICE_PINS)
+)
+  throw Error("Incomplete production configuration");
+if (!live && gateway && !E.RAZORPAY_KEY_ID.startsWith("rzp_test_"))
+  throw Error("Use test keys");
+if (
+  (sms && !(E.TWILIO_ACCOUNT_SID && E.TWILIO_AUTH_TOKEN)) ||
+  (gateway && !(E.RAZORPAY_KEY_SECRET && E.RAZORPAY_WEBHOOK_SECRET))
+)
+  throw Error("Missing provider secrets");
+const html = fs.readFileSync("index.html", "utf8"),
+  db = new DatabaseSync(
+    require("path").join(E.DATA_DIR || ".", live ? "store.db" : "test.db"),
+  );
+db.exec(
+  "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT); CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,phone TEXT UNIQUE,sub TEXT UNIQUE,name TEXT)",
+);
+const sql = (q) => db.prepare(q),
+  get = (k) =>
+    JSON.parse(sql("select v from kv where k=?").get(k)?.v || "null"),
+  set = (k, v) =>
+    sql("insert or replace into kv values(?,?)").run(k, JSON.stringify(v));
+const token = () => crypto.randomBytes(24).toString("hex"),
+  check = (ok, msg = "Invalid request") => {
+    if (!ok) throw new Error(msg);
+  },
+  basic = (u, p) => "Basic " + Buffer.from(u + ":" + p).toString("base64");
+async function provider(url, opts) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(12000), ...opts });
+  check(r.ok, "Provider unavailable or verification rejected. Retry.");
+  return r.json();
+}
+const tw = (path, body) =>
+  provider(
+    "https://verify.twilio.com/v2/Services/" + E.TWILIO_VERIFY_SID + "/" + path,
+    {
+      method: "POST",
+      headers: {
+        Authorization: basic(E.TWILIO_ACCOUNT_SID, E.TWILIO_AUTH_TOKEN),
+      },
+      body: new URLSearchParams(body),
+    },
+  );
+const rz = (path, data) =>
+  provider("https://api.razorpay.com/v1/orders" + path, {
+    headers: {
+      Authorization: basic(E.RAZORPAY_KEY_ID, E.RAZORPAY_KEY_SECRET),
+      "Content-Type": "application/json",
+    },
+    ...(data ? { method: "POST", body: JSON.stringify(data) } : {}),
+  });
+async function google(jwt) {
+  const [h, p, s] = jwt.split("."),
+    decode = (x) => JSON.parse(Buffer.from(x, "base64url")),
+    header = decode(h),
+    claims = decode(p);
+  const { keys } = await provider("https://www.googleapis.com/oauth2/v3/certs");
+  const key = keys.find((k) => k.kid === header.kid);
+  check(
+    key &&
+      header.alg === "RS256" &&
+      crypto.verify(
+        "RSA-SHA256",
+        Buffer.from(h + "." + p),
+        crypto.createPublicKey({ key, format: "jwk" }),
+        Buffer.from(s, "base64url"),
+      ) &&
+      claims.exp > Date.now() / 1000 &&
+      claims.aud === E.GOOGLE_CLIENT_ID &&
+      ["accounts.google.com", "https://accounts.google.com"].includes(
+        claims.iss,
+      ) &&
+      claims.email_verified === true &&
+      claims.sub,
+    "Invalid Google identity",
+  );
+  return claims;
+}
+function quote(d) {
+  const a = d.address;
+  check(
+    a &&
+      ["name", "street", "house", "city", "state", "area"].every(
+        (k) => typeof a[k] === "string" && a[k].trim(),
+      ) &&
+      /^[6-9]\d{9}$/.test(a.phone),
+    "Check delivery address",
+  );
+  check(
+    /^[1-9]\d{5}$/.test(a.pin) &&
+      (E.SERVICE_PINS
+        ? E.SERVICE_PINS.split(",").includes(a.pin)
+        : !a.pin.endsWith("000")),
+    "PIN not served",
+  );
+  const inv = mis.inventory();
+  check(
+    d.lines.length &&
+      new Set(d.lines.map((l) => String(l.id))).size === d.lines.length,
+  );
+  let sum = 0;
+  const lines = d.lines.map(({ id, q }) => {
+    const i = inv[id];
+    check(
+      Number.isInteger(id) &&
+        i &&
+        i.price > 0 &&
+        Number.isInteger(q) &&
+        q > 0 &&
+        q <= i.stock,
+      "Stock changed. Review your cart.",
+    );
+    sum += i.price * q;
+    return { id, q, price: i.price };
+  });
+  const saving = mis.discount(lines, d.coupon, d.id),
+    total = sum + (sum >= 5000 ? 0 : 99) - saving;
+  check(total > 0);
+  return {
+    lines,
+    total,
+    saving,
+    coupon: d.coupon || "",
+    cod: total <= 50000 && !a.pin.endsWith("00"),
+  };
+}
+async function status(o) {
+  if (o.rid && o.state !== "paid") {
+    const { items } = await rz("/" + o.rid + "/payments");
+    const paid = items.find(
+      (p) =>
+        p.status === "captured" &&
+        p.order_id === o.rid &&
+        p.currency === "INR" &&
+        p.amount === o.total * 100,
+    );
+    if (paid) {
+      o.state = "paid";
+      o.payment = paid.id;
+      mis.commit(o);
+    } else
+      o.state = items.some((p) => ["authorized", "created"].includes(p.status))
+        ? "pending"
+        : items.length
+          ? "failed"
+          : "ready";
+  }
+  return {
+    fulfilment: o.fulfilment,
+    tracking: o.tracking,
+    refunded: o.refunded,
+    state: o.state,
+    total: o.total,
+    rid: o.rid,
+    method: o.method,
+  };
+}
+const mis = require("./mis.cjs")({
+  db,
+  sql,
+  get,
+  set,
+  check,
+  token,
+  origin,
+  live,
+  html,
+});
+const locks = new Set();
+module.exports = http
+  .createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      if (await mis.route(req, res)) return;
+    } catch (e) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: e.message }));
+      return;
+    }
+    res.setHeader("Content-Type", "application/json");
+    const send = (v) => res.end(JSON.stringify(v));
+    try {
+      check(req.method === "POST");
+      req.setEncoding("utf8");
+      let raw = "";
+      for await (const part of req) {
+        raw += part;
+        check(raw.length < 50000);
+      }
+      const b = JSON.parse(raw),
+        path = req.url;
+      if (path === "/webhook") {
+        check(
+          gateway &&
+            crypto
+              .createHmac("sha256", E.RAZORPAY_WEBHOOK_SECRET)
+              .update(raw)
+              .digest("hex") === req.headers["x-razorpay-signature"],
+        );
+        const id = get("rz:" + b.payload?.payment?.entity?.order_id);
+        if (id) await status(get("order:" + id));
+        return send({});
+      }
+      check(
+        req.headers.origin === origin &&
+          req.headers["content-type"] === "application/json",
+        "Origin mismatch",
+      );
+      const sid =
+          req.headers.cookie?.match(/(?:^|; )hm=([a-f0-9]+)/)?.[1] || "",
+        session = get("s:" + sid),
+        user =
+          session?.until > Date.now()
+            ? sql("select * from users where id=?").get(session.id)
+            : null;
+      function login(id) {
+        const t = token();
+        set("s:" + sid, null);
+        set("s:" + t, { id, until: Date.now() + 3600000 });
+        res.setHeader(
+          "Set-Cookie",
+          "hm=" +
+            t +
+            "; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600" +
+            (live ? "; Secure" : ""),
+        );
+        send({ ok: true });
+      }
+      if (path === "/session")
+        return send({
+          user: user && {
+            email: user.email,
+            name: user.name,
+            phone: user.phone,
+            google: !!user.sub,
+          },
+          client: E.GOOGLE_CLIENT_ID,
+          key: E.RAZORPAY_KEY_ID,
+          live,
+          sms,
+        });
+      if (path === "/logout") {
+        set("s:" + sid, null);
+        return send({});
+      }
+      if (path === "/google") {
+        check(E.GOOGLE_CLIENT_ID);
+        const g = await google(b.credential),
+          email = g.email.toLowerCase();
+        let u = sql("select * from users where sub=? OR email=?").all(
+          g.sub,
+          email,
+        );
+        check(u.length <= 1, "Conflicting accounts");
+        u = u[0];
+        if (u && !u.sub) {
+          check(
+            user?.id === u.id && user.phone,
+            "Sign in by SMS first, then link Google from your profile.",
+          );
+          sql("update users set sub=? where id=?").run(g.sub, u.id);
+        } else if (u) check(u.sub === g.sub);
+        else {
+          check(!user, "Use the same account email to link Google.");
+          sql("insert into users(email,sub,name) values(?,?,?)").run(
+            email,
+            g.sub,
+            g.name || "",
+          );
+        }
+        return login(sql("select id from users where sub=?").get(g.sub).id);
+      }
+      if (path === "/send" || path === "/verify") {
+        const phone = b.phone,
+          email = String(b.email || "")
+            .trim()
+            .toLowerCase();
+        check(
+          /^[6-9]\d{9}$/.test(phone) &&
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+          "Check your mobile number and email.",
+        );
+        const k = "otp:" + phone,
+          entry = get(k),
+          now = Date.now(),
+          To = "+91" + phone;
+        if (path === "/send") {
+          const bucket = "sms:" + Math.floor(Date.now() / 60000),
+            count = get(bucket) || 0;
+          check(count < 20, "SMS capacity reached. Retry later.");
+          set(bucket, count + 1);
+          const recent = (entry?.recent || []).filter((t) => now - t < 300000);
+          check(
+            recent.length < 4 && !(now - recent.at(-1) < 30000),
+            "Wait before resending.",
+          );
+          const code = sms ? null : String(crypto.randomInt(100000, 1000000));
+          set(k, {
+            recent: [...recent, now],
+            email,
+            code,
+            until: now + 120000,
+            tries: 0,
+          });
+          if (sms) await tw("Verifications", { To, Channel: "sms" });
+          return send({ code });
+        }
+        check(
+          entry?.email === email && entry.until > now && entry.tries < 5,
+          "OTP expired or attempt limit reached. Resend OTP.",
+        );
+        entry.tries++;
+        set(k, entry);
+        check(
+          /^\d{6}$/.test(b.code) &&
+            (sms
+              ? (await tw("VerificationCheck", { To, Code: b.code })).status ===
+                "approved"
+              : b.code === entry.code),
+          "Incorrect OTP.",
+        );
+        check(get(k).until === entry.until);
+        set(k, { recent: entry.recent });
+        let users = sql("select * from users where phone=? or email=?").all(
+          phone,
+          email,
+        );
+        check(users.length <= 1, "Account conflict. Use your existing number.");
+        const u = users[0];
+        if (u) {
+          check(
+            u.email === email &&
+              (u.phone === phone || (!u.phone && user?.id === u.id)),
+            "Use your existing login before linking a mobile number.",
+          );
+          sql("update users set phone=? where id=?").run(phone, u.id);
+        } else
+          sql("insert into users(email,phone,name) values(?,?,?)").run(
+            email,
+            phone,
+            String(b.name || "").slice(0, 70),
+          );
+        return login(sql("select id from users where phone=?").get(phone).id);
+      }
+      if (path === "/validate") return send(quote({ ...b, id: undefined }));
+      check(user?.phone, "Sign in and verify your mobile number to continue.");
+      const id = b.id;
+      check(/^[A-F0-9]{8,32}$/.test(id));
+      let o = get("order:" + id);
+      check(
+        !o || o.owner === user.id,
+        "Use the account that started this order.",
+      );
+      if (path === "/status") {
+        check(o, "Order not found");
+        if (!gateway && o.state === "pending") {
+          o.state = "failed";
+          set("order:" + o.id, o);
+        }
+        return send(await status(o));
+      }
+      check(path === "/pay" && !locks.has(id), "Already processing");
+      locks.add(id);
+      try {
+        check(!o?.cancelled && !o?.refunded, "Order closed");
+        if (o && ["paid", "cod"].includes(o.state)) {
+          check(
+            JSON.stringify(b.address) === JSON.stringify(o.address) &&
+              b.amount === o.total &&
+              JSON.stringify(b.lines) ===
+                JSON.stringify(o.lines.map(({ id, q }) => ({ id, q }))),
+            "Already ordered. Open My Hub.",
+          );
+          return send(await status(o));
+        }
+        if (o?.rid) {
+          check(
+            b.method !== "cod" &&
+              JSON.stringify(b.address) === JSON.stringify(o.address) &&
+              b.amount === o.total &&
+              JSON.stringify(b.lines) ===
+                JSON.stringify(o.lines.map(({ id, q }) => ({ id, q }))),
+            "Pending order changed. Check the original payment first.",
+          );
+          return send(await status(o));
+        }
+        const q = quote(b);
+        if (
+          q.total !== b.amount ||
+          q.lines.some((l, i) => l.price !== b.prices[i])
+        )
+          return send({ ...q, state: "changed" });
+        check(
+          ["upi", "bank", "card", "cod"].includes(b.method) &&
+            (b.method !== "cod" || q.cod),
+          "Payment method unavailable",
+        );
+        const signature = JSON.stringify([q, b.address, b.method === "cod"]);
+
+        o = {
+          id,
+          created: Date.now(),
+          owner: user.id,
+          signature,
+          address: b.address,
+          method: b.method,
+          ...q,
+          state: "ready",
+        };
+        if (b.method === "cod") o.state = "cod";
+        else if (!gateway)
+          o.state =
+            {
+              Success: "paid",
+              Failed: "failed",
+              Cancelled: "cancelled",
+              Pending: "pending",
+            }[String(b.result)] || "failed";
+        else {
+          const order = await rz("", {
+            amount: q.total * 100,
+            currency: "INR",
+            receipt: id,
+          });
+          check(/^order_[a-zA-Z0-9]+$/.test(order.id));
+          o.rid = order.id;
+          mis.commit(o);
+          set("rz:" + order.id, id);
+          return send({ state: o.state, rid: o.rid, total: o.total });
+        }
+        mis.commit(o);
+        return send({ state: o.state, rid: o.rid, total: o.total });
+      } finally {
+        locks.delete(id);
+      }
+    } catch (e) {
+      res.statusCode = 400;
+      send({
+        error: e.message.includes("SQL") ? "Unable to save." : e.message,
+      });
+    }
+  })
+  .listen(port, E.RENDER ? "0.0.0.0" : "127.0.0.1", () => console.log(origin));
