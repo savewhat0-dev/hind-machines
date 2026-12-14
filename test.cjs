@@ -4,6 +4,29 @@ const fs = require("node:fs"),
 const dir = fs.mkdtempSync(
   require("node:path").join(require("node:os").tmpdir(), "hm-test-"),
 );
+test("preview rejects missing and short owner settings without printing secrets", async t => {
+  const original = { ...process.env };
+  const logs = [];
+  t.mock.method(console, "warn", (...args) => logs.push(args.join(" ")));
+  try {
+    for (const password of ["", "short-example"]) {
+      Object.assign(process.env, { RENDER: "true", ADMIN_USER: "example-owner", ADMIN_PASSWORD: password });
+      const shop = require("./commerce.cjs")({
+        preview: true, get: () => undefined, set: () => {},
+        check: (ok, msg) => assert(ok, msg),
+      });
+      await assert.rejects(shop.login({}, {}, {name:"example-owner", password}), /setup is incomplete/);
+    }
+    assert.match(logs.join(" "), /ADMIN_PASSWORD missing/);
+    assert.match(logs.join(" "), /16–255/);
+    assert.doesNotMatch(logs.join(" "), /short-example|example-owner/);
+  } finally {
+    for (const key of ["RENDER", "ADMIN_USER", "ADMIN_PASSWORD"]) {
+      if (original[key] === undefined) delete process.env[key];
+      else process.env[key] = original[key];
+    }
+  }
+});
 const port = 32000 + Math.floor(Math.random() * 9000),
   origin = "http://localhost:" + port;
 const staff = "staff:test",
@@ -219,8 +242,13 @@ test("hosted preview, staff login and access revocation", async (t) => {
   await call("admin/data", null, 401);
   await call("staff-login", {
     name: "testowner",
+    password: "incorrect",
+  }, 400);
+  await call("staff-login", {
+    name: " TestOwner ",
     password: "temporary-test-pass-01",
   });
+  assert((await call("session", {})).staff);
   const owner = cookie;
   assert((await call("admin/data")).owner);
   await call("admin/change", {

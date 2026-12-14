@@ -3,6 +3,20 @@ const crypto = require("node:crypto"),
 const derive = require("node:util").promisify(crypto.scrypt);
 module.exports = ({ get, set, sql, token, check, live, preview }) => {
   const accounts = () => get("staff-list") || [];
+  const ownerIssues = [];
+  if (preview) {
+    if (!E.ADMIN_USER?.trim()) ownerIssues.push("ADMIN_USER missing");
+    else if (E.ADMIN_USER.trim().length > 100) ownerIssues.push("ADMIN_USER exceeds 100 characters");
+    if (!E.ADMIN_PASSWORD) ownerIssues.push("ADMIN_PASSWORD missing");
+    else if (E.ADMIN_PASSWORD.length < 16 || E.ADMIN_PASSWORD.length >= 256)
+      ownerIssues.push("ADMIN_PASSWORD must have 16–255 characters");
+    if (ownerIssues.length) console.warn("Staff setup:", ownerIssues.join(", "));
+    for (const key of ["ADMIN_USER", "ADMIN_PASSWORD"]) {
+      const value = E[key];
+      if (value && (value !== value.trim() || /^(["']).*\1$/.test(value)))
+        console.warn("Staff setup: check surrounding spaces or quotes in", key);
+    }
+  }
   const role = (name) => {
     if (!name) return null;
     if (
@@ -24,16 +38,19 @@ module.exports = ({ get, set, sql, token, check, live, preview }) => {
     return role(s.name) ? s.name : null;
   }
   async function login(req, res, b) {
-    const { name, password } = b;
+    const { name: input, password } = b;
     check(
-      typeof name === "string" &&
-        name.length <= 100 &&
+      typeof input === "string" &&
+        input.trim().length <= 100 &&
         typeof password === "string" &&
         password.length < 256,
     );
     const key = "staff-attempts:" + Math.floor(Date.now() / 60000);
     check((get(key) || 0) < 20, "Too many attempts. Try again in one minute.");
     set(key, (get(key) || 0) + 1);
+    const ids = [E.ADMIN_USER, E.VIEWER_USER, ...accounts().map(x => x.name)].filter(Boolean);
+    const matches = ids.filter(id => id.trim().toLowerCase() === input.trim().toLowerCase());
+    const name = ids.includes(input) ? input : matches.length === 1 ? matches[0] : input.trim();
     const a = accounts().find((x) => x.name === name);
     const secret =
       name === E.ADMIN_USER
@@ -49,8 +66,10 @@ module.exports = ({ get, set, sql, token, check, live, preview }) => {
           a ? Buffer.from(a.digest, "hex") : Buffer.alloc(64),
         );
     check(
-      valid && role(name),
-      "Staff sign-in failed. Check your credentials or contact the store owner.",
+      valid && role(name) && !(name === E.ADMIN_USER && ownerIssues.length),
+      ownerIssues.length
+        ? "Staff setup is incomplete. Ask the owner to check the Staff setup warnings in Render logs."
+        : "Staff sign-in failed. Check your credentials or contact the store owner.",
     );
     const id = token();
     set("staff-session:" + id, {

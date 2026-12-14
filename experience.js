@@ -12,6 +12,8 @@ function staffChoice(links, config) {
       b.textContent = "Signing in…";
       try {
         await api("staff-login", Object.fromEntries(new FormData(form)));
+        if (!(await api("session")).staff)
+          throw Error("Your staff session could not be saved. Allow cookies for this site and try again.");
         location.assign("/admin");
       } catch (e) {
         option.querySelector("p").textContent = e.message;
