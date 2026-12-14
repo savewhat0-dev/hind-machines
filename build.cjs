@@ -30,6 +30,8 @@ if (fs.existsSync(pack)) {
 for (const f of [
   "server.cjs",
   "store.js",
+  "experience.js",
+  "commerce.cjs",
   "slides.js",
   "admin.js",
   "globe.js",
@@ -51,6 +53,7 @@ for (const f of [
   "style.css",
   "admin.html",
   "earth.json",
+  "delivery-route.png",
   "migration.sql",
 ])
   assert(fs.statSync(f).size > 0, f);

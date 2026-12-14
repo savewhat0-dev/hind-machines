@@ -1,7 +1,19 @@
 const fs = require("node:fs"),
   crypto = require("node:crypto"),
   env = process.env;
-module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
+module.exports = ({
+  db,
+  get,
+  set,
+  sql,
+  check,
+  token,
+  origin,
+  live,
+  html,
+  commerce,
+  preview,
+}) => {
   db.exec(fs.readFileSync("migration.sql", "utf8"));
   const now = () => new Date().toISOString(),
     uid = () => token().slice(0, 12),
@@ -270,9 +282,18 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
           sku: p.sku,
           name: p.name,
           variant: p.variant || "",
+          hsn: p.hsn || "",
+          tax: p.tax ?? "",
         });
         move(s, p.sku, "Main", -l.q, actor, o.id);
       }
+      const pref = s.preferences[0];
+      o.seller = {
+        name: pref.legalName,
+        state: pref.sellerState,
+        gstin: pref.gstin,
+        address: pref.businessAddress,
+      };
       o.reserved = true;
       o.fulfilment = "Unfulfilled";
       if (!o.rid) event("order");
@@ -288,7 +309,7 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
     });
   const fields = {
     products:
-      "name brand price oldPrice variant category collection hidden fuel dispatch",
+      "name brand price oldPrice variant category collection hidden fuel dispatch hsn tax",
     collections: "name description",
     drafts: "name phone address sku quantity",
     purchases: "supplier sku quantity site",
@@ -299,7 +320,7 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
     discounts: "code amount start end limit sku collection disabled",
     pages: "title slug body published",
     preferences:
-      "title description image supportEmail salesEmail whatsapp businessAddress",
+      "title description image supportEmail salesEmail whatsapp businessAddress legalName gstin sellerState",
     slides: "image title line caption alt product position disabled",
   };
   const images = fs
@@ -378,7 +399,22 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
         check(!id || !["cards", "purchases", "transfers"].includes(type));
         check(!r.order);
         if (!id) {
-          check(!["products", "preferences"].includes(type));
+          check(type !== "preferences");
+          if (type === "products") {
+            check(a.photos?.length, "Upload or choose a product image.");
+            r.id = Math.max(...list.map((p) => p.id)) + 1;
+            Object.assign(r, {
+              sku: "HM-" + r.id,
+              stockBySite: { Main: int(a.openingStock || 0, 0) },
+              rating: null,
+              reviews: null,
+              specs: [],
+              limit: null,
+              discount: "",
+              availability: "Unavailable",
+              stock: "Unavailable",
+            });
+          }
           list.push(r);
         }
         for (const k of fields[type].split(" ")) {
@@ -400,6 +436,11 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
                   .replaceAll(" & ", " ")
                   .replaceAll('"', ""),
               ),
+          );
+          check(!r.hsn || /^\d{4,8}$/.test(r.hsn), "Check the HSN code");
+          check(
+            r.tax === "" || /^\d{1,2}(\.\d{1,3})?$/.test(r.tax),
+            "Enter the GST percentage",
           );
           r.price = r.price ? int(r.price) : null;
           r.oldPrice = r.oldPrice ? int(r.oldPrice) : null;
@@ -489,6 +530,10 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
         if (["slides", "preferences"].includes(type))
           check(images.includes(r.image), "Select a media asset");
         if (type === "preferences") {
+          check(
+            !r.gstin || /^[0-9]{2}[A-Z0-9]{13}$/.test(r.gstin),
+            "Check the GSTIN",
+          );
           for (const email of [r.supportEmail, r.salesEmail])
             check(
               !email || /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email),
@@ -626,28 +671,36 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
           (req.headers.authorization || "").slice(6),
           "base64",
         ).toString(),
-        actor = auth.split(":")[0];
-      const writer =
-        actor === env.ADMIN_USER &&
-        !!env.ADMIN_PASSWORD &&
-        crypto.timingSafeEqual(
-          hash(auth),
-          hash(actor + ":" + env.ADMIN_PASSWORD),
-        );
-      if (
-        !writer &&
-        !(
-          actor === env.VIEWER_USER &&
-          !get("viewerDisabled") &&
-          env.VIEWER_PASSWORD &&
-          crypto.timingSafeEqual(
-            hash(auth),
-            hash(actor + ":" + env.VIEWER_PASSWORD),
-          )
-        )
-      ) {
+        basicName = auth.split(":")[0],
+        password =
+          basicName === env.ADMIN_USER
+            ? env.ADMIN_PASSWORD
+            : basicName === env.VIEWER_USER
+              ? env.VIEWER_PASSWORD
+              : null,
+        actor =
+          commerce.current(req) ||
+          (!env.RENDER &&
+          !live &&
+          password &&
+          crypto.timingSafeEqual(hash(auth), hash(basicName + ":" + password))
+            ? basicName
+            : null),
+        role = commerce.role(actor),
+        owner = role === "Owner",
+        writer = owner || role === "Editor";
+      if (!role) {
+        if ((env.RENDER || live) && (path === "/admin" || path === "/admin/")) {
+          res.writeHead(302, { Location: "/?staff=1" });
+          res.end();
+          return true;
+        }
         res.statusCode = 401;
-        res.setHeader("WWW-Authenticate", 'Basic realm="Hind Machines staff"');
+        if (!env.RENDER && !live)
+          res.setHeader(
+            "WWW-Authenticate",
+            'Basic realm="Hind Machines staff"',
+          );
         return send({ error: "Staff access required" });
       }
       if (path === "/admin" || path === "/admin/") return file("admin.html");
@@ -755,6 +808,12 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
       }
       if (path.startsWith("/admin/images/") && images.includes(path.slice(14)))
         return photo(path.slice(14));
+      if (path === "/admin/invoice" && req.method === "POST") {
+        const b = await body();
+        const o = get("order:" + b.id);
+        check(o);
+        return send(commerce.receipt(o));
+      }
       if (path === "/admin/app.js") return file("admin.js");
       if (path === "/admin/data") {
         if (req.headers["x-admin-open"] === "1")
@@ -781,10 +840,19 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
           staff: [
             {
               name: actor,
-              role: writer ? "Administrator" : "Viewer",
+              role,
               access: "Active",
             },
-            ...(writer && env.VIEWER_USER && env.VIEWER_PASSWORD
+            ...(owner
+              ? commerce
+                  .accounts()
+                  .map((a) => ({
+                    name: a.name,
+                    role: a.role,
+                    access: a.disabled ? "Suspended" : "Active",
+                  }))
+              : []),
+            ...(owner && env.VIEWER_USER && env.VIEWER_PASSWORD
               ? [
                   {
                     name: env.VIEWER_USER,
@@ -795,6 +863,8 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
               : []),
           ],
           actor,
+          owner,
+          preview,
           writer,
           live,
           at: now(),
@@ -802,7 +872,17 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
       }
       if (path === "/admin/change" && writer) {
         const b = await body();
+        if (!owner)
+          check(
+            !["staff", "preferences"].includes(b.type) &&
+              !["Refund", "Collect"].includes(b.action),
+            "Owner permission required",
+          );
         if (b.type === "staff") {
+          if (b.name !== env.VIEWER_USER || !env.VIEWER_USER) {
+            await commerce.staff(b, actor, audit);
+            return send({ ok: true });
+          }
           check(
             env.VIEWER_USER &&
               b.name === env.VIEWER_USER &&
@@ -893,7 +973,7 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
       }
       if (
         /^\/admin\/\d+\.webp$/.test(path) &&
-        images.includes(resolveImage(path.slice(7, -5)))
+        read().products.some((p) => p.id === Number(path.slice(7, -5)))
       )
         return photo(
           read()
@@ -903,6 +983,8 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
       res.statusCode = 403;
       return send({ error: "Forbidden" });
     }
+    if (path === "/delivery-route.png" && req.method === "GET")
+      return send(fs.readFileSync("delivery-route.png"), "image/png");
     if (path === "/health") return send({ ok: !!read() });
     if (path === "/event") {
       const b = await body();
@@ -943,7 +1025,15 @@ module.exports = ({ db, get, set, sql, check, token, origin, live, html }) => {
       /quote/i.test(path + params.get("page"))
     )
       return redirect();
-    if (["/style.css", "/base.css", "/store.js", "/slides.js"].includes(path))
+    if (
+      [
+        "/experience.js",
+        "/style.css",
+        "/base.css",
+        "/store.js",
+        "/slides.js",
+      ].includes(path)
+    )
       return file(path.slice(1));
     const s = read(),
       allowed = (id) =>

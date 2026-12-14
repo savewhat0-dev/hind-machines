@@ -19,6 +19,7 @@ const read = (key) => {
 const save = (key, value) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    saveRemote(key, value);
   } catch {
     /* The storefront still works when storage is unavailable. */
   }
@@ -1503,6 +1504,15 @@ const loadScript = (url) =>
 const authReady = api("session").then((c) => {
   config = c;
   account = c.user;
+  if (c.preview) {
+    document.body.classList.add("hosted-preview");
+    find("#member small").textContent =
+      "Store preview · Customer checkout is disabled.";
+  }
+  if (account)
+    return syncCustomer(account).catch(() =>
+      announce("Account sync unavailable"),
+    );
 });
 function buyer() {
   return account;
@@ -1531,6 +1541,9 @@ function buyer() {
   async function finish() {
     config = await api("session");
     account = config.user;
+    await syncCustomer(account, true).catch(() =>
+      announce("Account sync unavailable"),
+    );
     box.close();
     sync();
     announce(account ? "Signed in" : "Signed out");
@@ -1609,6 +1622,19 @@ function buyer() {
         await finish();
       });
     }
+    if (m === "login" || m === "profile") {
+      if (m === "login" && !account) {
+        const sep = document.createElement("div");
+        sep.className = "orRule";
+        sep.textContent = "or";
+        links.prepend(sep);
+      }
+      staffChoice(links, config);
+      if (config.preview) {
+        go.disabled = true;
+        info.textContent = "Store preview · Customer sign-in is disabled.";
+      }
+    }
     if (!box.open) box.showModal();
   }
   async function send() {
@@ -1674,11 +1700,16 @@ function buyer() {
   trigger.onclick = async (e) => {
     e.preventDefault();
     await authReady;
-    account = (await api("session")).user;
+    config = await api("session");
+    account = config.user;
     show(account?.phone ? "profile" : "login");
   };
   find("#member small").textContent = "Use sample details in test mode.";
   authReady.then(sync);
+  if (params.has("staff"))
+    authReady.then(() => {
+      trigger.click();
+    });
   if (page === "hub") {
     const b = document.createElement("button");
     b.className = "primary";
@@ -2415,6 +2446,10 @@ function addSelection(p, q) {
   addTimer = setTimeout(() => (added.hidden = true), 4500);
 }
 function startCheckout(items, origin) {
+  if (config?.preview) {
+    announce("Preview only · Checkout is disabled.");
+    return;
+  }
   if (!items.length || !items.every((i) => validLine(i.product, i.quantity))) {
     announce("Check your selection and available quantity.");
     return;
@@ -2452,19 +2487,12 @@ function startCheckout(items, origin) {
   if (page === "hub" || (page === "help" && params.get("topic") === "track")) {
     const historyPanel = document.createElement("div");
     historyPanel.className = "demo-orders";
-    historyPanel.innerHTML = "<h3>Demo orders on this browser</h3>";
-    for (const id of orders()) {
-      const order = read("hm-flow-" + id);
-      if (order.done)
-        historyPanel.append(
-          makeLink(
-            "HM-" + id + " · " + money.format(order.total) + " · Track order",
-            link(id),
-          ),
-        );
-    }
-    if (historyPanel.children.length > 1)
-      find(page === "hub" ? "#hub-orders" : "#enquire").prepend(historyPanel);
+    historyPanel.id = "accountOrders";
+    historyPanel.innerHTML =
+      "<h3>My orders</h3><button class='accountOrder'>Sign in to see your orders</button>";
+    historyPanel.querySelector("button").onclick = () =>
+      find(".client-actions a").click();
+    find(page === "hub" ? "#hub-orders" : "#enquire").prepend(historyPanel);
   }
   if (!ref) return;
   const key = "hm-flow-" + ref,
@@ -2946,22 +2974,28 @@ function startCheckout(items, origin) {
    </section><section class="box"><h2>Order details</h2>${products()}<h2>Deliver to</h2>${address(d.address)}</section></div>
    <aside class="box"><h2>HM-${esc(ref)}</h2><p>Estimated delivery</p><strong>${eta()}</strong><p>${methods[d.method]}</p><em>${d.method === "cod" ? "Pay on Delivery" : "Payment confirmed"}</em>
    <div class="sum total"><strong>Total</strong><b>${fmt(d.total)}</b></div>${button(tracking ? "Order confirmation" : "Track order")}<a class="more" href="?page=hub">My orders</a><a class="more" href="?page=home#catalog">Continue shopping</a></aside></div>`;
+    if (tracking) {
+      const grid = area.querySelector(".flow-grid");
+      grid.classList.add("routeGrid");
+      grid.querySelector(".success-icon").remove();
+      grid.querySelector("h1").textContent = "Your delivery";
+      grid.querySelector("aside h2").remove();
+      const more = grid.querySelector("section.box+.box");
+      const details = document.createElement("details");
+      details.className = "orderMore";
+      details.innerHTML = "<summary>Items and delivery address</summary>";
+      more.before(details);
+      details.append(more);
+    }
     find("#forward").onclick = () => go(tracking ? 4 : 5);
+    invoiceButton(area.querySelector("aside"), d.id);
+    if (tracking && !config.live) showRoute(find(".journey"), d);
     if (config.live) {
       if (tracking) {
         const box = find(".journey");
         box.textContent = "Checking shipment…";
         api("status", { id: d.id })
-          .then(
-            (o) =>
-              (box.textContent = [
-                o.fulfilment,
-                o.tracking,
-                o.refunded ? "Refunded" : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")),
-          )
+          .then((o) => showRoute(box, o))
           .catch((e) => (box.textContent = e.message));
       }
       find("#advance")?.remove();

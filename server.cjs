@@ -5,11 +5,13 @@ const http = require("node:http"),
 process.chdir(__dirname);
 const E = process.env,
   port = +(E.PORT || 3187),
-  origin = E.PUBLIC_ORIGIN || "http://localhost:" + port,
+  origin =
+    E.PUBLIC_ORIGIN || E.RENDER_EXTERNAL_URL || "http://localhost:" + port,
   live = E.MODE === "production",
+  preview = !!E.RENDER && !live,
   sms = !!E.TWILIO_VERIFY_SID,
   gateway = !!E.RAZORPAY_KEY_ID;
-if (E.RENDER && !live) throw Error("Simulator is local only");
+
 if (
   live &&
   (!E.ADMIN_USER ||
@@ -23,16 +25,20 @@ if (
     !E.SERVICE_PINS)
 )
   throw Error("Incomplete production configuration");
-if (!live && gateway && !E.RAZORPAY_KEY_ID.startsWith("rzp_test_"))
+if (!live && !preview && gateway && !E.RAZORPAY_KEY_ID.startsWith("rzp_test_"))
   throw Error("Use test keys");
 if (
-  (sms && !(E.TWILIO_ACCOUNT_SID && E.TWILIO_AUTH_TOKEN)) ||
-  (gateway && !(E.RAZORPAY_KEY_SECRET && E.RAZORPAY_WEBHOOK_SECRET))
+  !preview &&
+  ((sms && !(E.TWILIO_ACCOUNT_SID && E.TWILIO_AUTH_TOKEN)) ||
+    (gateway && !(E.RAZORPAY_KEY_SECRET && E.RAZORPAY_WEBHOOK_SECRET)))
 )
   throw Error("Missing provider secrets");
 const html = fs.readFileSync("index.html", "utf8"),
   db = new DatabaseSync(
-    require("path").join(E.DATA_DIR || ".", live ? "store.db" : "test.db"),
+    require("path").join(
+      E.DATA_DIR || ".",
+      live ? "store.db" : preview ? "preview.db" : "test.db",
+    ),
   );
 db.exec(
   "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT); CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,phone TEXT UNIQUE,sub TEXT UNIQUE,name TEXT)",
@@ -177,6 +183,15 @@ async function status(o) {
     method: o.method,
   };
 }
+const commerce = require("./commerce.cjs")({
+  get,
+  set,
+  sql,
+  token,
+  check,
+  live,
+  preview,
+});
 const mis = require("./mis.cjs")({
   db,
   sql,
@@ -187,6 +202,8 @@ const mis = require("./mis.cjs")({
   origin,
   live,
   html,
+  commerce,
+  preview,
 });
 const locks = new Set();
 module.exports = http
@@ -212,6 +229,7 @@ module.exports = http
       const b = JSON.parse(raw),
         path = req.url;
       if (path === "/webhook") {
+        check(!preview);
         check(
           gateway &&
             crypto
@@ -248,6 +266,19 @@ module.exports = http
         );
         send({ ok: true });
       }
+      if (path === "/staff-login") {
+        await commerce.login(req, res, b);
+        return send({ ok: true });
+      }
+      if (path === "/staff-logout") {
+        commerce.logout(req, res);
+        return send({ ok: true });
+      }
+      if (preview && path !== "/session")
+        throw Error(
+          "Store preview. Customer sign-in and checkout are not enabled yet.",
+        );
+      if (path === "/profile") return send(commerce.profile(user, b));
       if (path === "/session")
         return send({
           user: user && {
@@ -256,7 +287,9 @@ module.exports = http
             phone: user.phone,
             google: !!user.sub,
           },
-          client: E.GOOGLE_CLIENT_ID,
+          preview,
+          staff: !!commerce.current(req),
+          client: preview ? null : E.GOOGLE_CLIENT_ID,
           key: E.RAZORPAY_KEY_ID,
           live,
           sms,
@@ -373,6 +406,10 @@ module.exports = http
         !o || o.owner === user.id,
         "Use the account that started this order.",
       );
+      if (path === "/receipt") {
+        check(o);
+        return send(commerce.receipt(o));
+      }
       if (path === "/status") {
         check(o, "Order not found");
         if (!gateway && o.state === "pending") {

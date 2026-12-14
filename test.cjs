@@ -163,8 +163,87 @@ test("store and staff integration", async (t) => {
   for (let i = 0; i < 2; i++)
     assert.equal((await pay({ result: "Success" })).state, "paid");
   assert.equal((await stock()).Main, before - 1);
+  await req("/profile", {
+    email: u.email,
+    update: { field: "cart", data: { 1: 2 } },
+  });
+  const remote = await req("/profile", { email: u.email });
+  assert.equal(remote.cart[1], 2);
+  assert.equal(remote.orders[0].id, payload.id);
+  assert.equal((await req("/receipt", { id: payload.id })).total, p.price);
   await change("orders", "Refund", {}, payload.id);
   await change("orders", "Cancel", {}, payload.id);
   assert.equal((await stock()).Main, before);
   await req("/google", { credential: "invalid" }, "", 400);
+});
+
+test("hosted preview, staff login and access revocation", async (t) => {
+  const port = 42000 + Math.floor(Math.random() * 1200),
+    base = "http://127.0.0.1:" + port;
+  const child = require("node:child_process").fork(
+    __dirname + "/server.cjs",
+    [],
+    {
+      silent: true,
+      env: {
+        PATH: process.env.PATH,
+        RENDER: "true",
+        PORT: port,
+        PUBLIC_ORIGIN: base,
+        ADMIN_USER: "testowner",
+        ADMIN_PASSWORD: "temporary-test-pass-01",
+        DATA_DIR: dir,
+      },
+    },
+  );
+  t.after(() => child.kill());
+  await new Promise((ok, no) => {
+    child.stdout.once("data", ok);
+    child.once("exit", () => no(Error("Preview did not boot")));
+  });
+  let cookie = "";
+  async function call(path, data, status = 200) {
+    const r = await fetch(base + "/" + path, {
+      method: data ? "POST" : "GET",
+      redirect: "manual",
+      headers: { origin: base, cookie, "Content-Type": "application/json" },
+      body: data ? JSON.stringify(data) : undefined,
+    });
+    assert.equal(r.status, status, path);
+    cookie = r.headers.get("set-cookie")?.split(";")[0] || cookie;
+    return r.json();
+  }
+  assert((await call("session", {})).preview);
+  await call("send", {}, 400);
+  await call("pay", {}, 400);
+  await call("admin/data", null, 401);
+  await call("staff-login", {
+    name: "testowner",
+    password: "temporary-test-pass-01",
+  });
+  const owner = cookie;
+  assert((await call("admin/data")).owner);
+  await call("admin/change", {
+    type: "staff",
+    action: "Create",
+    name: "testviewer",
+    role: "Viewer",
+    password: "temporary-test-pass-02",
+  });
+  cookie = "";
+  await call("staff-login", {
+    name: "testviewer",
+    password: "temporary-test-pass-02",
+  });
+  assert(!(await call("admin/data")).writer);
+  await call("admin/change", {}, 403);
+  const viewer = cookie;
+  cookie = owner;
+  await call("admin/change", {
+    type: "staff",
+    name: "testviewer",
+    disabled: true,
+  });
+  cookie = viewer;
+  await call("admin/data", null, 401);
 });

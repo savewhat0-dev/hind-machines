@@ -204,8 +204,9 @@ function render() {
   const analytics = ["dashboard", "reports"].includes(page);
   const add =
     db.writer &&
-    ((db.fields[type] && !["products", "preferences"].includes(type)) ||
-      page === "inventory");
+    ((db.fields[type] && type !== "preferences") ||
+      page === "inventory" ||
+      (page === "staff" && db.owner));
   el("#head").innerHTML =
     "<h1>" +
     label(page) +
@@ -350,7 +351,7 @@ function render() {
     (db.writer && analytics ? btn("Export CSV", 'id="csv"') : "");
   el("#out").innerHTML =
     (page === "staff"
-      ? "<article><b>Administrator</b> · Manages orders, publishing, stock and viewer access.<br><b>Viewer</b> · Read only. Set VIEWER_USER and VIEWER_PASSWORD on the server to enable the viewer account.</article>"
+      ? "<article><b>Owner</b> · Staff, settings and financial actions. <b>Editor</b> · Store operations and customer records. <b>Viewer</b> · Read only.</article>"
       : "") +
     top +
     '<div id="table"></div>';
@@ -723,6 +724,12 @@ function openRow(r, override) {
     return (
       "<label>" +
       ({
+        hsn: "HSN code",
+        tax: "GST rate (%)",
+        gstin: "Business GSTIN",
+        sellerState: "Seller state",
+        legalName: "Registered business name",
+        openingStock: "Opening stock · Main",
         oldPrice: "List price (₹)",
         price: "Selling price (₹)",
         dispatch: "Dispatch estimate",
@@ -763,7 +770,7 @@ function openRow(r, override) {
       "</label>"
     );
   };
-  if (db.writer) {
+  if (db.writer && (t !== "preferences" || db.owner)) {
     if (
       db.fields[t] &&
       !(r.id && ["purchases", "transfers", "cards"].includes(t)) &&
@@ -776,8 +783,9 @@ function openRow(r, override) {
       if (t === "products")
         input +=
           '<label>Key features · one per line<textarea name="features" maxlength="2000">' +
-          esc(r.specs.join("\n")) +
+          esc((r.specs || []).join("\n")) +
           "</textarea></label>";
+      if (t === "products" && !r.id) input += field("openingStock", 0);
       commands.push("Save");
       if (t === "collections" && r.id)
         input +=
@@ -828,7 +836,12 @@ function openRow(r, override) {
     }
   }
   const info = detailsFor;
-  if (t === "staff" && r.role === "Viewer" && db.writer)
+  if (t === "staff" && !r.name && db.owner) {
+    input =
+      '<label>User ID<input name="staffName" required autocomplete="off"></label><label>Password · 16 characters minimum<input name="password" type="password" required minlength="16" autocomplete="new-password"></label><label>Role<select name="role"><option>Viewer</option><option>Editor</option></select></label>';
+    commands = ["Create"];
+  }
+  if (t === "staff" && r.name && r.name !== db.actor && db.owner)
     input = btn(
       r.access === "Active" ? "Suspend access" : "Restore access",
       'id="access"',
@@ -875,6 +888,8 @@ function openRow(r, override) {
         esc(timeline) +
         "</pre></details>"
       : "");
+  if (t === "orders" && r.reserved && !r.refunded && !r.cancelled)
+    invoiceButton(el("#content"), r.id, true);
   groupFields(t);
   if (db.writer && ["products", "slides", "preferences"].includes(t))
     mediaEditor(t, r);
@@ -895,6 +910,8 @@ function openRow(r, override) {
       (el("#previewImage").src = "/media/" + i.value + ".webp");
     if (i.value) i.onchange();
   }
+  if (!db.owner)
+    commands = commands.filter((x) => !["Refund", "Collect"].includes(x));
   el("#actions").innerHTML = commands
     .map((x, i) =>
       btn(
@@ -943,7 +960,17 @@ function openRow(r, override) {
           "Content-Type": "application/json",
           "X-Device-Name": deviceName(),
         },
-        body: JSON.stringify({ type: t, id: r.id, key, action, data }),
+        body: JSON.stringify(
+          t === "staff"
+            ? {
+                type: t,
+                name: data.staffName,
+                role: data.role,
+                password: data.password,
+                action,
+              }
+            : { type: t, id: r.id, key, action, data },
+        ),
       });
       const result = await res.json();
       if (!res.ok) throw Error(result.error);
@@ -1046,12 +1073,24 @@ el("#profile").onclick = () => {
       "<p>" +
         esc(db.actor) +
         " · " +
-        (db.writer ? "Administrator" : "Viewer") +
+        db.staff[0].role +
         "</p>" +
         go("staff") +
         go("preferences") +
         go("history"),
     );
+  panel.insertAdjacentHTML(
+    "beforeend",
+    '<a href="/" class="storeReturn">← Back to storefront</a><button id="staffExit">Sign out of MIS</button>',
+  );
+  el("#staffExit").onclick = async () => {
+    await fetch("/staff-logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    location.replace("/");
+  };
   deviceField();
 };
 panel.addEventListener("click", (e) => {
@@ -1273,6 +1312,8 @@ function decorate(records, all, offset, turn, sort, by, dir) {
 }
 
 function createText(t) {
+  if (t === "products") return "Add product";
+  if (t === "staff") return "Add staff";
   return (
     {
       drafts: "Create draft order",
@@ -1507,7 +1548,9 @@ function mediaEditor(t, r) {
   const product = t === "products",
     host = el("#content"),
     input = host.querySelector("[name=image]");
-  const photos = product ? [...(r.photos || [db.originals[r.id]])] : [];
+  const photos = product
+    ? [...(r.photos || [db.originals[r.id]].filter(Boolean))]
+    : [];
   const block = document.createElement("section");
   block.className = "mediaBox";
   block.innerHTML =
@@ -1535,7 +1578,7 @@ function mediaEditor(t, r) {
     if (product) {
       select.replaceChildren(new Option("Add from library…", ""));
       for (const n of [db.originals[r.id], ...db.uploads])
-        if (!photos.includes(n))
+        if (n && !photos.includes(n))
           select.add(new Option(optionLabel("image", n), n));
     }
     const names = product ? photos : [select.value].filter(Boolean);

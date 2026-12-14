@@ -191,6 +191,47 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core"),
       await p.goto("http://localhost:3218/");
       await p.waitForSelector('.banner-photo[src*="upload-"]');
 
+      const fresh = await b.newPage({ viewport: { width, height: 900 } });
+      fresh.setDefaultTimeout(5500);
+      fresh.on("pageerror", (e) => console.log(e.message));
+      await fresh.goto("http://localhost:3218/?page=products");
+      await fresh.click(".client-actions a");
+      await fresh.click(".staffChoice summary");
+      await fresh.fill(".staffChoice [name=name]", "staff");
+      await fresh.fill(".staffChoice [name=password]", "check");
+      await fresh.click(".staffChoice button");
+      await fresh.waitForSelector("#search");
+      await fresh.goto("http://localhost:3218/admin#staff");
+      await fresh.click("#create");
+      await fresh.fill("[name=staffName]", "Team" + width);
+      await fresh.fill("[name=password]", "SampleForTestsOnly" + width);
+      await fresh.click("[data-action=Create]");
+      await fresh.getByText("Team" + width, { exact: true }).waitFor();
+      await fresh.goto("http://localhost:3218/admin#products");
+      await fresh.click("#create");
+      await fresh.fill("#editor [name=name]", "Pump Test " + width);
+      await fresh.fill("#editor [name=brand]", "Example");
+      await fresh.fill("#editor [name=category]", "Water Pumps");
+      await fresh.fill("#editor [name=price]", "1200");
+      await fresh.fill("#editor [name=openingStock]", "10");
+      await fresh.locator(".library select").selectOption({ index: 1 });
+      await fresh.click("[data-action=Save]");
+      await fresh.waitForSelector("#editor", { state: "hidden" });
+      await fresh.fill("#search", "Pump Test " + width);
+      await fresh.getByText("Pump Test " + width, { exact: true }).waitFor();
+      const state = await (
+        await fresh.request.get("http://localhost:3218/admin/data")
+      ).json();
+      const created = state.products.find(
+        (x) => x.name === "Pump Test " + width,
+      );
+      assert.equal(created.stockBySite.Main, 10);
+      await fresh.goto(
+        "http://localhost:3218/?page=products&item=" + created.id,
+      );
+      await fresh.waitForSelector("#item-buy");
+      await fresh.close();
+
       console.log(width, "passed");
       await p.close();
     }

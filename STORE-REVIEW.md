@@ -18,14 +18,14 @@ Uploads accept JPEG, PNG or WebP up to 12 MB per source. The browser flattens tr
 1. **Merchandise.** The seed contains 246 listings. Only eight have prices. The other 238 also lack brand names. Verify SKUs, imagery, warranties, ratings and specifications against actual suppliers. Enter confirmed stock at Main. New production databases begin at zero stock.
 2. **Merchant configuration.** Verify support and sales inboxes, phone, business address, tax handling, delivery zones, COD limits, refunds, privacy notices and customer terms. Confirm the shipping charge, free shipping threshold and welcome discount. Enquiries still use the visitor's email app.
 3. **Identity and payments.** Complete Google consent and authorised origins, SMS registration and real delivery tests, Razorpay onboarding, signed webhook delivery, payment reconciliation and refund testing. Local provider doubles cannot confirm live service.
-4. **Operations.** Test backups and restore, add monitoring and rate limits, use individual staff authentication and MFA, change the local password before deployment, and review data retention. Current access supports one administrator and one optional viewer. Admin opening events are not a complete sign-in or security log.
-5. **Fulfilment.** Staff update tracking manually. There is no live courier or automatic abandoned payment reservation release. Validate inventory and payment reconciliation before taking real orders.
+4. **Operations.** Test backups and restore, add monitoring and rate limits, use individual staff authentication and MFA, change the local password before deployment, and review data retention. The owner can create and suspend editor and viewer accounts. Admin opening events are not a complete sign-in or security log.
+5. **Fulfilment.** Staff update tracking manually. Automatic booking requires a configured courier adapter. There is no automatic abandoned payment reservation release. Validate inventory and payment reconciliation before taking real orders.
 
 ## Further improvements
 
-- Synchronise cart, saved items, reviews, order shortcuts and addresses across devices with account-specific storage.
-- Add multiple draft lines, independent variant SKUs, new product creation and a dedicated media management screen for deletion and storage quotas.
-- Add transactional email and SMS delivery updates, returns intake, tax invoices and carrier integration.
+- Add cross-device review attachments and conflict resolution for simultaneous cart edits.
+- Add multiple draft lines, independent variant SKUs, a dedicated media management screen for deletion and storage quotas.
+- Add transactional email and SMS delivery updates, returns intake, tax filing, e-invoicing and carrier-specific testing.
 - Set up trusted city data only if needed. Check privacy and consent requirements. Unknown visitors stay unmapped.
 - Before scaling, paginate staff queries on the server and move heavy media storage off the SQLite volume.
 

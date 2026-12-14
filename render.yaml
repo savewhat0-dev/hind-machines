@@ -14,7 +14,7 @@ services:
       - key: NODE_VERSION
         value: "24"
       - key: MODE
-        value: production
+        value: preview
       - key: DATA_DIR
         value: /var/data
       - key: PUBLIC_ORIGIN
@@ -22,20 +22,4 @@ services:
       - key: ADMIN_USER
         sync: false
       - key: ADMIN_PASSWORD
-        sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: TWILIO_VERIFY_SID
-        sync: false
-      - key: RAZORPAY_KEY_ID
-        sync: false
-      - key: RAZORPAY_KEY_SECRET
-        sync: false
-      - key: RAZORPAY_WEBHOOK_SECRET
-        sync: false
-      - key: SERVICE_PINS
         sync: false
