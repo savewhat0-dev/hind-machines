@@ -7,26 +7,19 @@ module.exports = async ({
   set,
   check,
   login,
-  tw,
-  sms,
+  mailCodes,
   emailOTP,
 }) => {
   const email = String(b.email || "")
-      .trim()
-      .toLowerCase(),
-    byMail = b.channel === "email",
-    phone = String(b.phone || "");
-  check(byMail ? emailOTP : sms, "Verification unavailable.");
+    .trim()
+    .toLowerCase();
+  check(emailOTP && b.channel === "email", "Use email or Google sign-in.");
   check(
-    email.length <= 120 &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
-      (byMail || /^[6-9]\d{9}$/.test(phone)),
-    "Check your contact details.",
+    email.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+    "Check your email address.",
   );
-  const To = byMail ? email : "+91" + phone,
-    service = byMail
-      ? process.env.EMAIL_VERIFY_SID
-      : process.env.TWILIO_VERIFY_SID;
+  const To = email,
+    service = "customer";
   const key =
       "verify:" +
       require("crypto").createHash("sha256").update(To).digest("hex"),
@@ -41,9 +34,9 @@ module.exports = async ({
     );
     set(bucket, n + 1);
     set(key, { email, sent: now, tries: 0 });
-    const r = await tw(
+    const r = await mailCodes(
       "Verifications",
-      { To, Channel: byMail ? "email" : "sms" },
+      { To, Channel: "email" },
       service,
     );
     check(r.status === "pending", "Code could not be sent.");
@@ -57,44 +50,27 @@ module.exports = async ({
   set(key, entry);
   check(
     /^\d{6}$/.test(b.code) &&
-      (await tw("VerificationCheck", { To, Code: b.code }, service)).status ===
-        "approved" &&
+      (await mailCodes("VerificationCheck", { To, Code: b.code }, service))
+        .status === "approved" &&
       get(key)?.sent === entry.sent,
     "Incorrect or expired code.",
   );
   set(key, null);
   const existing = sql("SELECT * FROM users WHERE email=?").get(email);
-  if (byMail) {
-    if (
-      existing &&
-      !existing.sub &&
-      !get("verified:" + existing.id) &&
-      existing.phone
-    )
-      check(user?.id === existing.id, "Verify your linked mobile first.");
-    if (!existing)
-      sql("insert into users(email,name) values(?,?)").run(email, "");
-  } else {
-    const linked = sql("select * from users where phone=?").get(phone);
+  if (
+    existing &&
+    !existing.sub &&
+    !get("verified:" + existing.id) &&
+    existing.phone
+  )
     check(
-      !linked || linked.email === email,
-      "Sign in with your existing email.",
+      user?.id === existing.id,
+      "Contact support to recover this older account.",
     );
-    if (existing) {
-      check(
-        existing.phone === phone ||
-          (!existing.phone && user?.id === existing.id),
-        "Sign in with your existing account before linking a number.",
-      );
-      sql("update users set phone=? where id=?").run(phone, existing.id);
-    } else
-      sql("insert into users(email,phone,name) values(?,?,?)").run(
-        email,
-        phone,
-        "",
-      );
-  }
+  if (!existing)
+    sql("insert into users(email,name) values(?,?)").run(email, "");
+
   const id = sql("select id from users where email=?").get(email).id;
-  if (byMail) set("verified:" + id, true);
+  set("verified:" + id, true);
   login(id);
 };

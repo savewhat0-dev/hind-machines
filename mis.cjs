@@ -1096,16 +1096,7 @@ module.exports = ({
           integrations: owner
             ? {
                 Google: !!env.GOOGLE_CLIENT_ID,
-                "Mobile OTP": !!(
-                  env.TWILIO_VERIFY_SID &&
-                  env.TWILIO_ACCOUNT_SID &&
-                  env.TWILIO_AUTH_TOKEN
-                ),
-                "Email OTP": !!(
-                  env.EMAIL_VERIFY_SID &&
-                  env.TWILIO_ACCOUNT_SID &&
-                  env.TWILIO_AUTH_TOKEN
-                ),
+                "Email codes": require("./email-codes.cjs").configured,
                 Notifications: !!(env.NOTIFY_URL && env.NOTIFY_TOKEN),
                 Shipping: !!(env.SHIPPING_URL && env.SHIPPING_TOKEN),
                 "COD switch": env.COD_ENABLED === "true",

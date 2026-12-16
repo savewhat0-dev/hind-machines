@@ -1,7 +1,16 @@
 const { portal } = require("./staff-config.cjs");
 const crypto = require("node:crypto");
 const E = process.env;
-module.exports = ({ get, set, sql, check, token, live, tw }) => {
+module.exports = ({
+  get,
+  set,
+  sql,
+  check,
+  token,
+  live,
+  mailReady,
+  mailCodes,
+}) => {
   const accounts = () => get("staff-list") || [];
   const role = (name) =>
     !name
@@ -27,20 +36,13 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
         )
       : get("version:" + name);
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const service = E.STAFF_EMAIL_VERIFY_SID;
-  const verifyStaff = live || !!service;
+  const service = "staff";
+  const verifyStaff = live || mailReady;
   const ownerEmail = E.ADMIN_EMAIL?.trim().toLowerCase();
-  const emailReady = !!(
-    service &&
-    service !== E.EMAIL_VERIFY_SID &&
-    service !== E.TWILIO_VERIFY_SID &&
-    E.TWILIO_ACCOUNT_SID &&
-    E.TWILIO_AUTH_TOKEN &&
-    emailPattern.test(ownerEmail || "")
-  );
+  const emailReady = !!(mailReady && emailPattern.test(ownerEmail || ""));
   if (verifyStaff && !emailReady)
     console.warn(
-      "Staff setup: configure ADMIN_EMAIL and a dedicated STAFF_EMAIL_VERIFY_SID with Twilio credentials.",
+      "Staff setup: configure ADMIN_EMAIL and the Gmail sender OAuth credentials.",
     );
   function current(req) {
     const s = get(key(req));
@@ -195,7 +197,7 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
     };
     set(destination, entry);
     set(windowKey, (get(windowKey) || 0) + 1);
-    const result = await tw(
+    const result = await mailCodes(
       "Verifications",
       { To: email, Channel: "email" },
       service,
@@ -238,7 +240,7 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
       "Enter the six-digit email code.",
     );
     set(destination, { ...entry, tries: entry.tries + 1 });
-    const result = await tw(
+    const result = await mailCodes(
       "VerificationCheck",
       { To: email, Code: b.code },
       service,

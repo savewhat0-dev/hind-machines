@@ -57,3 +57,22 @@ Pre-launch staff hardening
 ~ render.yaml
 ~ server.cjs
 ~ setup-owner.cjs
+
+Gmail and storefront update
++ GMAIL-RENDER.md
++ email-codes.cjs
+~ admin.js
+~ browser.cjs
+~ build.cjs
+~ commerce.cjs
+~ access.cjs
+~ identity.cjs
+~ mis.cjs
+~ package tests (providers.test.cjs)
+~ server.cjs
+~ store.js
+~ src/admin/LiveGlobe.js
+~ src/storefront/HeroCarousel.js
+~ src/auth/CustomerSignIn.js
+~ render.yaml
+~ .env.example

@@ -29,11 +29,15 @@ services:
         sync: false
       - key: ADMIN_EMAIL
         sync: false
-      - key: STAFF_EMAIL_VERIFY_SID
+      - key: GMAIL_CLIENT_ID
         sync: false
-      - key: TWILIO_ACCOUNT_SID
+      - key: GMAIL_CLIENT_SECRET
         sync: false
-      - key: TWILIO_AUTH_TOKEN
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
+      - key: GMAIL_SENDER
+        sync: false
+      - key: GOOGLE_CLIENT_ID
         sync: false
       - key: COD_ENABLED
         value: "false"

@@ -45,7 +45,7 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
     markers = [],
     pin,
     loaded = false,
-    renderLand,
+    landDots = [],
     cities = [],
     last;
   let geo,
@@ -205,7 +205,22 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
       cl = Math.cos(L),
       sb = Math.sin(B),
       cb = Math.cos(B);
-    renderLand?.(ctx, R, cx, cy, lng, lat, map, w, h);
+    ctx.fillStyle = gradient("#259b95", "#446cb7");
+    const dot = Math.max(0.65, Math.min(2.5, R * 0.005));
+    ctx.beginPath();
+    for (const [lon, phi, s, c, a, b] of landDots) {
+      const u = a * cl - b * sl,
+        v = b * cl + a * sl;
+      if (!map && c * v * cb + s * sb < 0) continue;
+      const x =
+        cx +
+        R * (map ? ((lon - L + Math.PI * 5) % (2 * Math.PI)) - Math.PI : c * u);
+      const y = cy - R * (map ? phi - B : s * cb - c * v * sb);
+      if (x < 0 || x > w || y < 0 || y > h) continue;
+      ctx.moveTo(x + dot, y);
+      ctx.arc(x, y, dot, 0, 2 * Math.PI);
+    }
+    ctx.fill();
     if (!map) {
       const light = ctx.createRadialGradient(
         cx - R * 0.32,
@@ -619,7 +634,18 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
         const [g, regions] = await Promise.all([get("earth"), get("regions")]);
         geo = regionIndex(regions);
         cities = g.cities;
-        renderLand = geo.surface();
+        for (let i = 0; i < g.land.length; i += 2) {
+          const lon = (g.land[i] * rad) / 100,
+            phi = (g.land[i + 1] * rad) / 100;
+          landDots.push([
+            lon,
+            phi,
+            Math.sin(phi),
+            Math.cos(phi),
+            Math.sin(lon),
+            Math.cos(lon),
+          ]);
+        }
         loaded = true;
         if (world.isConnected) loop(performance.now());
       }

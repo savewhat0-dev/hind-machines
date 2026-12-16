@@ -20,11 +20,9 @@ test("provider contracts with local doubles, no external calls", async (t) => {
       .digest("hex"),
     COD_ENABLED: "true",
     SERVICE_PINS: "110001",
-    EMAIL_VERIFY_SID: "email",
     ADMIN_USER: "owner",
     ADMIN_PASSWORD: crypto.randomUUID(),
     ADMIN_EMAIL: "ops@example.org",
-    STAFF_EMAIL_VERIFY_SID: "staff-only",
     ADMIN_PASSWORD_HASH: "",
     SHIPPING_URL: "",
     NOTIFY_URL: "",
@@ -32,12 +30,13 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     RENDER: "",
     MODE: "test",
     GOOGLE_CLIENT_ID: "local",
-    TWILIO_ACCOUNT_SID: "a",
-    TWILIO_AUTH_TOKEN: "b",
-    TWILIO_VERIFY_SID: "c",
     RAZORPAY_KEY_ID: "rzp_test_mock",
     RAZORPAY_KEY_SECRET: "fake",
     RAZORPAY_WEBHOOK_SECRET: "webhook",
+    GMAIL_CLIENT_ID: "test",
+    GMAIL_CLIENT_SECRET: "test",
+    GMAIL_REFRESH_TOKEN: "test",
+    GMAIL_SENDER: "sender@example.org",
     DATA_DIR: fs.mkdtempSync(
       require("node:path").join(require("node:os").tmpdir(), "hm-provider-"),
     ),
@@ -45,14 +44,24 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   const fetchLocal = global.fetch;
   let state = "failed",
     requests = 0;
+  const codes = new Map();
   global.fetch = async (url, opt) => {
+    if (url === "https://oauth2.googleapis.com/token")
+      return Response.json({ access_token: "test-access", expires_in: 3600 });
+    if (url.includes("gmail.googleapis.com")) {
+      const message = Buffer.from(
+        JSON.parse(opt.body).raw,
+        "base64url",
+      ).toString();
+      codes.set(
+        message.match(/^To: (.+)$/m)[1].trim(),
+        message.match(/code is (\d{6})/)[1],
+      );
+      return Response.json({ id: "test-mail" });
+    }
     if (url.includes("googleapis"))
       return Response.json({
         keys: [{ ...publicKey.export({ format: "jwk" }), kid: "test" }],
-      });
-    if (url.includes("twilio"))
-      return Response.json({
-        status: opt.body.get("Code") === "123456" ? "approved" : "pending",
       });
     if (url.endsWith("/orders")) {
       requests++;
@@ -117,10 +126,15 @@ test("provider contracts with local doubles, no external calls", async (t) => {
       .toString("base64url");
   await api("google", { credential });
   assert.equal((await api("session", {})).user.phone, null);
-  await api("send", user);
+  const hub = (await api("session", {})).hub;
+  assert.match(hub, /^\/my-hub\/[0-9a-f]{48}$/);
+  assert.equal(
+    (await fetchLocal(origin + hub, { headers: { cookie } })).status,
+    200,
+  );
+  assert.equal((await fetchLocal(origin + hub)).status, 404);
+  assert.equal((await api("session", {})).sms, false);
   await api("send", user, 400);
-  await api("verify", { ...user, code: "123456" });
-  assert.equal((await api("session", {})).user.phone, user.phone);
   const order = {
     id: "AA12DE34",
     address: {
@@ -159,10 +173,10 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     401,
   );
   await api("admin/verify-email", { code: "000000" }, 400);
-  await api("admin/verify-email", { code: "123456" });
+  await api("admin/verify-email", { code: codes.get("ops@example.org") });
   const verifiedCookie = cookie;
   cookie = pendingCookie;
-  await api("admin/verify-email", { code: "123456" }, 400);
+  await api("admin/verify-email", { code: codes.get("ops@example.org") }, 400);
   cookie = verifiedCookie;
   const staff = cookie,
     change = (action, data = {}, status = 200) =>
@@ -232,7 +246,7 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   await api("logout", {});
   await api("status", order, 400);
   await api("google", { credential });
-  assert.equal((await api("session", {})).user.phone, user.phone);
+  assert.equal((await api("session", {})).user.phone, null);
   assert.equal((await api("profile", { email: user.email })).cart[1], 1);
   assert.equal((await api("status", order)).state, "paid");
   await api("logout", {});
@@ -265,7 +279,7 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   const mail = { email: "email@example.org", channel: "email" };
   assert.equal((await api("send", mail)).code, undefined);
   await api("verify", { ...mail, code: "000000" }, 400);
-  await api("verify", { ...mail, code: "123456" });
+  await api("verify", { ...mail, code: codes.get(mail.email) });
   assert.equal((await api("session", {})).user.email, mail.email);
   await api("profile", { email: user.email }, 400);
   await api("status", order, 400);

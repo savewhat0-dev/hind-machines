@@ -35,6 +35,7 @@ for (const product of catalog) {
       : 0;
 }
 const params = new URLSearchParams(location.search);
+if (location.pathname.startsWith("/my-hub/") && !params.has("page")) params.set("page","hub");
 const selectedCategories = new Set(params.getAll("category"));
 let department = "";
 let savedOnly = params.get("saved") === "1";
@@ -2183,7 +2184,7 @@ function startCheckout(items, origin) {
           d.origin === "cart"
             ? "?page=home#catalog"
             : "?page=products&item=" + rows[0].id;
-      else if (step === 4) location.href = "?page=hub";
+      else if (step === 4) location.href = config.hub || "/?page=hub";
       else go(step - 1);
     };
     find("#signin").onclick = () => find(".client-actions a").click();

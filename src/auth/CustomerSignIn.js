@@ -17,6 +17,9 @@ function installCustomerSignIn() {
   }
   function sync() {
     trigger.lastElementChild.textContent = account ? "Profile" : "Account";
+    document
+      .querySelectorAll('a[href="?page=hub"],a[href^="/my-hub/"]')
+      .forEach((a) => (a.href = config.hub || "/?page=hub"));
     document.dispatchEvent(new Event("buyer-change"));
   }
   async function finish() {
@@ -197,7 +200,7 @@ function installCustomerSignIn() {
       return;
     }
     if (mode === "profile") {
-      location.href = "?page=hub";
+      location.href = config.hub || "/?page=hub";
       return;
     }
     if (mode === "login") return send();

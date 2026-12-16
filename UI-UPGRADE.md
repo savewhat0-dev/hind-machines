@@ -13,10 +13,6 @@ This release contains the storefront and staff MIS with the existing Node 24 ser
 
 See CHANGED-FILES.txt for changes relative to the previous refined package.
 
-## Render security update
+## Current Render release
 
-Use ADMIN_USER, ADMIN_PASSWORD_HASH, ADMIN_EMAIL, STAFF_EMAIL_VERIFY_SID, TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN. Use a distinct email-enabled Verify service for staff, separate from customer verification. Set production environment values in Render. Use a new owner password because earlier credentials were shared. The existing customer auth keys are independent.
-
-Production rejects password-only staff sessions. Work-email challenges expire after three minutes, have limited attempts and can be used once. Only the owner receives customer directory records, contact and delivery fields, invoices and private support records in the MIS. Customers retain access to their own authenticated profile and orders. Other staff see redacted order details when their role permits.
-
-Local provider tests cover pending-session denial, an incorrect code, a successful code, replay rejection, customer account separation and restricted staff visibility. Live email delivery and production backup restoration remain unverified.
+See GMAIL-RENDER.md for the email provider, private My Hub URLs, carousel and globe changes, and remaining live checks. This release replaces the prior Twilio environment settings.

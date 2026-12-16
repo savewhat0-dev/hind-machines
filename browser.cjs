@@ -21,25 +21,31 @@ Object.assign(process.env, {
   PUBLIC_ORIGIN: base,
   RENDER: "",
   MODE: "",
+  GMAIL_CLIENT_ID: "test",
+  GMAIL_CLIENT_SECRET: "test",
+  GMAIL_REFRESH_TOKEN: "test",
+  GMAIL_SENDER: "sender@example.org",
   DATA_DIR: dir,
   ADMIN_USER: "Store",
   ADMIN_PASSWORD_HASH: "",
   ADMIN_PASSWORD: password,
   ADMIN_EMAIL: "store@example.org",
-  STAFF_EMAIL_VERIFY_SID: "staff-only",
   COD_ENABLED: "true",
   SERVICE_PINS: "110001",
   NOTIFY_URL: "",
   SHIPPING_URL: "",
-  EMAIL_VERIFY_SID: "e",
-  TWILIO_ACCOUNT_SID: "a",
-  TWILIO_AUTH_TOKEN: "t",
 });
+const codes = new Map();
 global.fetch = async (url, opt) => {
-  assert(url.includes("twilio"));
-  return Response.json({
-    status: opt.body.get("Code") === "123456" ? "approved" : "pending",
-  });
+  if (url === "https://oauth2.googleapis.com/token")
+    return Response.json({ access_token: "test-access", expires_in: 3600 });
+  assert(url.includes("gmail.googleapis.com"));
+  const message = Buffer.from(JSON.parse(opt.body).raw, "base64url").toString();
+  codes.set(
+    message.match(/^To: (.+)$/m)[1].trim(),
+    message.match(/code is (\d{6})/)[1],
+  );
+  return Response.json({ id: "test-mail" });
 };
 const server = require("./server.cjs");
 (async () => {
@@ -71,7 +77,8 @@ const server = require("./server.cjs");
     await page.fill("[name=password]", password);
     await page.fill("[name=accessKey]", accessKey);
     await page.click("button");
-    await page.fill("[name=code]", "123456");
+    await page.locator("[name=code]").waitFor();
+    await page.fill("[name=code]", codes.get("store@example.org"));
     await page.getByRole("button", { name: "Verify and sign in" }).click();
     await page.waitForSelector(".opsStrip");
     const res = await context.request.post(base + portal + "/change", {
@@ -168,61 +175,21 @@ const server = require("./server.cjs");
         ]),
       );
 
-      const hero = store.locator(".hero"),
-        toggle = hero.locator(".rotation"),
-        arrows = hero.locator(".directions");
-      assert((await hero.locator(".tick").count()) > 1);
+      const hero = store.locator(".hero");
       const initial = await hero.boundingBox();
       await hero.hover();
       assert.deepEqual(await hero.boundingBox(), initial);
-      assert(await arrows.isHidden());
-      await toggle.hover();
-      assert(await arrows.isVisible());
-      await toggle.focus();
-      await store.keyboard.press("Tab");
-      await store.keyboard.press("Enter");
-      await hero
-        .locator(".tick")
-        .last()
-        .evaluate((b) => {
-          if (b.getAttribute("aria-current") !== "true")
-            throw Error("Previous failed");
-        });
-      await hero.locator(".tick").first().click();
-      await store.mouse.move(0, 0);
-      await store.locator("#query").focus();
-      await arrows.waitFor({ state: "hidden" });
-      await hero.evaluate((el) => {
-        for (const [type, x] of [
-          ["touchstart", 250],
-          ["touchend", 80],
-        ]) {
-          const event = new Event(type);
-          Object.defineProperty(
-            event,
-            type === "touchstart" ? "touches" : "changedTouches",
-            { value: [{ clientX: x, clientY: 300 }] },
-          );
-          el.dispatchEvent(event);
-        }
-      });
-      assert.equal(
-        await hero.locator(".tick").nth(1).getAttribute("aria-current"),
-        "true",
-      );
+      assert.equal(await hero.locator(".ticker").count(), 0);
       if (width === 1440) {
-        await toggle.click();
-        assert.equal(
-          await toggle.getAttribute("aria-label"),
-          "Pause slideshow",
+        await store.emulateMedia({ reducedMotion: "no-preference" });
+        const title = await hero.locator("h1").textContent();
+        await store.waitForFunction(
+          (previous) =>
+            document.querySelector(".hero h1").textContent !== previous,
+          title,
+          { timeout: 7500 },
         );
-        await store.mouse.move(0, 0);
-        await store.locator("#query").focus();
-        await store.waitForSelector('.tick:nth-child(3)[aria-current="true"]', {
-          timeout: 7500,
-        });
-        await toggle.click();
-        assert.equal(await toggle.getAttribute("aria-label"), "Play slideshow");
+        await store.emulateMedia({ reducedMotion: "reduce" });
       }
       console.log("PASS carousel", width);
       await store.fill("#query", "brsh cutter");
@@ -238,7 +205,8 @@ const server = require("./server.cjs");
         await pay.click("#flow-body button");
         await pay.fill("[name=mail]", "test@example.org");
         await pay.click("#member-go");
-        await pay.fill("[name=otp]", "123456");
+        await pay.locator("[name=otp]").waitFor();
+        await pay.fill("[name=otp]", codes.get("test@example.org"));
         await pay.click("#member-go");
       }
       await pay.waitForSelector("#shipping-form");

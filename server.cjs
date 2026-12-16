@@ -2,6 +2,7 @@ const http = require("node:http"),
   fs = require("node:fs"),
   crypto = require("node:crypto"),
   { DatabaseSync } = require("node:sqlite");
+const { configured: mailReady, makeEmailCodes } = require("./email-codes.cjs");
 process.chdir(__dirname);
 const E = process.env,
   port = +(E.PORT || 3187),
@@ -9,12 +10,8 @@ const E = process.env,
     E.PUBLIC_ORIGIN || E.RENDER_EXTERNAL_URL || "http://localhost:" + port,
   ).origin,
   live = !!E.RENDER || E.MODE === "production",
-  sms = !!(E.TWILIO_VERIFY_SID && E.TWILIO_ACCOUNT_SID && E.TWILIO_AUTH_TOKEN),
-  emailOTP = !!(
-    E.EMAIL_VERIFY_SID &&
-    E.TWILIO_ACCOUNT_SID &&
-    E.TWILIO_AUTH_TOKEN
-  ),
+  sms = false,
+  emailOTP = mailReady,
   gateway = !!(
     E.RAZORPAY_KEY_ID &&
     E.RAZORPAY_KEY_SECRET &&
@@ -66,14 +63,7 @@ async function provider(url, opts) {
   check(r.ok, "Provider unavailable or verification rejected. Retry.");
   return r.json();
 }
-const tw = (path, body, service = E.TWILIO_VERIFY_SID) =>
-  provider("https://verify.twilio.com/v2/Services/" + service + "/" + path, {
-    method: "POST",
-    headers: {
-      Authorization: basic(E.TWILIO_ACCOUNT_SID, E.TWILIO_AUTH_TOKEN),
-    },
-    body: new URLSearchParams(body),
-  });
+const mailCodes = makeEmailCodes({ get, set, check });
 const rz = (path, data) =>
   provider("https://api.razorpay.com/v1/orders" + path, {
     headers: {
@@ -201,7 +191,8 @@ const commerce = require("./commerce.cjs")({
   token,
   check,
   live,
-  tw,
+  mailReady,
+  mailCodes,
 });
 const canOrder = !!orderConfig;
 const mis = require("./mis.cjs")({
@@ -262,6 +253,27 @@ module.exports = http
           "Content-Security-Policy",
           "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com",
         );
+        if (req.method === "GET" && req.url.startsWith("/my-hub/")) {
+          const url = new URL(req.url, origin),
+            cookie = req.headers.cookie?.match(
+              /(?:^|; *)hm=([a-f0-9]{48})(?:;|$)/,
+            )?.[1];
+          const session = cookie && get("s:" + cookie);
+          if (
+            !session?.hub ||
+            session.until <= Date.now() ||
+            url.pathname !== "/my-hub/" + session.hub
+          ) {
+            res.writeHead(404, { "Content-Type": "text/plain" });
+            res.end("Not found");
+            return;
+          }
+          req.url =
+            "/?" +
+            (url.searchParams.has("page")
+              ? url.searchParams.toString()
+              : "page=hub");
+        }
         if (await mis.route(req, res)) return;
       } catch (e) {
         res.writeHead(400, { "Content-Type": "application/json" });
@@ -316,7 +328,7 @@ module.exports = http
         function login(id) {
           const t = token();
           set("s:" + sid, null);
-          set("s:" + t, { id, until: Date.now() + 3600000 });
+          set("s:" + t, { id, hub: token(), until: Date.now() + 3600000 });
           res.setHeader(
             "Set-Cookie",
             "hm=" +
@@ -348,6 +360,7 @@ module.exports = http
               phone: user.phone,
               google: !!user.sub,
             },
+            hub: user && session.hub ? "/my-hub/" + session.hub : null,
             transit: +E.TRANSIT_DAYS || null,
             client: E.GOOGLE_CLIENT_ID,
             emailOTP,
@@ -396,7 +409,7 @@ module.exports = http
             set,
             check,
             login,
-            tw,
+            mailCodes,
             sms,
             emailOTP,
           });

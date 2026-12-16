@@ -95,7 +95,7 @@ async function load() {
     if (res.status === 401) return location.replace("/admin/login");
     if (!res.ok) throw Error("Could not load operations.");
     db = await res.json();
-    el("#actor").textContent = db.actor + " · " + db.role;
+    el("#actor").textContent = (db.actor || "Staff") + " · " + (db.role || "Staff");
     db.inventory = db.products.flatMap((p) =>
       Object.entries(p.stockBySite).map(([site, stock]) => ({
         sku: p.sku,
@@ -1226,7 +1226,7 @@ function alerts() {
 }
 function updateHeader() {
   el("#bell").classList.toggle("unread", alerts().length > 0);
-  el("#profile").dataset.initial = db.actor[0].toUpperCase();
+  el("#profile").dataset.initial = (db.actor || "Staff")[0].toUpperCase();
 }
 function choices(items) {
   panel.querySelector(".choices").innerHTML =
