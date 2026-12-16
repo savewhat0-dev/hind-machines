@@ -12,7 +12,6 @@ module.exports = ({
   live,
   html,
   commerce,
-  preview,
 }) => {
   db.exec(fs.readFileSync("migration.sql", "utf8"));
   const now = () => new Date().toISOString(),
@@ -38,7 +37,12 @@ module.exports = ({
   );
   const read = () => get("operations"),
     save = (s) => set("operations", s);
-  if (live) for (const p of seed) p.stockBySite.Main = 0;
+  for (const p of seed) {
+    p.stockBySite.Main = 0;
+    p.rating = null;
+    p.reviews = 0;
+    p.dispatch = "";
+  }
   if (!read())
     save({
       products: seed,
@@ -49,7 +53,7 @@ module.exports = ({
       cards: [],
       segments: [],
       campaigns: [],
-      discounts: [{ id: "welcome", code: "WELCOME200", amount: 200 }],
+      discounts: [],
       pages: [],
       preferences: [
         {
@@ -104,6 +108,7 @@ module.exports = ({
       })),
     });
   const initial = read();
+  for (const key of ["expenses", "support", "couriers"]) initial[key] ??= [];
   for (const p of initial.products)
     p.image = "/media/" + resolveImage(p.image.slice(7, -5)) + ".webp";
   for (const record of [...initial.slides, ...initial.preferences])
@@ -186,7 +191,14 @@ module.exports = ({
     Object.fromEntries(
       read()
         .products.filter((p) => !p.hidden)
-        .map((p) => [p.id, { price: p.price, stock: p.stockBySite.Main || 0 }]),
+        .map((p) => [
+          p.id,
+          {
+            price: p.price,
+            variant: p.variant,
+            stock: p.stockBySite.Main || 0,
+          },
+        ]),
     );
   const find = (arr, id) => {
     const row = arr.find((x) => String(x.id) === String(id));
@@ -253,7 +265,16 @@ module.exports = ({
   db.exec(
     "CREATE TABLE IF NOT EXISTS visits (sid TEXT PRIMARY KEY, started INTEGER, seen INTEGER, cart INTEGER, checkout INTEGER, city TEXT)",
   );
+  db.exec(
+    "create table if not exists visitor_context(sid text primary key,screen text,device text,source text,ordered integer); create index if not exists visits_seen on visits(seen)",
+  );
   const geography = require("./earth.json");
+  const stateNames = new Map(
+    require("./regions.json")
+      .slice(0, 36)
+      .map(([label]) => [label.slice(0, -7).toLowerCase(), label.slice(0, -7)]),
+  );
+  const stateName = (s) => stateNames.get(String(s).trim().toLowerCase()) || "";
   const known = new Set(geography.cities.map((c) => c[0].toLowerCase()));
   const cityOf = (v) =>
     typeof v === "string" && known.has(v.toLowerCase()) ? v.toLowerCase() : "";
@@ -301,10 +322,21 @@ module.exports = ({
     set("order:" + o.id, o);
     audit(actor, o.state, o.id);
   }
-  const commit = (o) =>
+  const notify = require("./notifications.cjs")(sql);
+  const commit = (o, visitor) =>
     tx(() => {
       const s = read();
+      if (o.method === "cod")
+        check(!get("order:" + o.id), "Already ordered. Check My Hub.");
       writeOrder(s, o, "Checkout");
+      if (o.method === "cod") {
+        notify(o, "Confirmed");
+        if (visitor)
+          sql("update visitor_context set ordered=? where sid=?").run(
+            Date.now(),
+            visitor,
+          );
+      }
       save(s);
     });
   const fields = {
@@ -316,6 +348,9 @@ module.exports = ({
     transfers: "sku quantity site destination",
     cards: "amount",
     segments: "name city minimumOrders minimumSpend since",
+    expenses: "name amount incurred category",
+    support: "name reference body status",
+    couriers: "name contact",
     campaigns: "name source",
     discounts: "code amount start end limit sku collection disabled",
     pages: "title slug body published",
@@ -345,7 +380,72 @@ module.exports = ({
     if (type === "orders") {
       const o = get("order:" + id);
       check(o?.reserved && !o.cancelled, "Order unavailable");
-      if (action === "Collect") {
+      if (
+        [
+          "Return",
+          "Exchange",
+          "Receive return",
+          "Receive exchange",
+          "RTO",
+          "Receive RTO",
+          "Exception",
+          "Resolve",
+        ].includes(action)
+      ) {
+        check(!o.refunded);
+        if (action === "Exception") {
+          check(o.fulfilment === "Dispatched" && a.reason);
+          o.exception = String(a.reason).slice(0, 200);
+        } else if (action === "Resolve") {
+          check(o.exception);
+          delete o.exception;
+        } else if (action.startsWith("Receive")) {
+          check(
+            o.reverse &&
+              action.toLowerCase() === "receive " + o.reverse.toLowerCase() &&
+              !o.receivedAt,
+          );
+          for (const l of o.lines) move(s, l.sku, "Main", l.q, actor, id);
+          o.receivedAt = Date.now();
+          o.fulfilment = o.reverse + " received";
+          if (o.reverse === "RTO") o.cancelled = true;
+        } else {
+          check(
+            !o.reverse &&
+              a.reason &&
+              (action === "RTO"
+                ? o.fulfilment === "Dispatched" && o.state === "cod"
+                : o.fulfilment === "Delivered" && o.state === "paid"),
+            "Provide a reason and verify delivery and payment.",
+          );
+          o.reverse = action;
+          o.reason = String(a.reason).slice(0, 200);
+          o.fulfilment = action + " in transit";
+          delete o.exception;
+        }
+      } else if (action === "Collect COD" || action === "Settle COD") {
+        check(
+          o.method === "cod" &&
+            (o.fulfilment === "Delivered" || o.collectedAt) &&
+            !o.refunded &&
+            typeof a.reference === "string" &&
+            a.reference.trim().length >= 3 &&
+            a.reference.length < 100,
+          "Delivery and a collection or remittance reference are required.",
+        );
+        if (action === "Collect COD") {
+          check(o.state === "cod" && !o.collectedAt);
+          o.state = "paid";
+          o.collectedAt = Date.now();
+          o.collectedBy = actor;
+          o.collectionRef = a.reference;
+        } else {
+          check(o.collectedAt && !o.settledAt);
+          o.settledAt = Date.now();
+          o.settledBy = actor;
+          o.settlementRef = a.reference;
+        }
+      } else if (action === "Collect") {
         check(o.state === "unpaid" && o.method === "manual");
         o.state = "paid";
         event("order");
@@ -369,7 +469,8 @@ module.exports = ({
         o.refunded = o.total;
       } else {
         check(
-          !o.refundId &&
+          !o.reverse &&
+            !o.refundId &&
             !o.refunded &&
             ["cod", "paid"].includes(o.state) &&
             ["Dispatch", "Deliver", "Tracking"].includes(action),
@@ -377,7 +478,6 @@ module.exports = ({
         if (action === "Deliver") {
           check(o.fulfilment === "Dispatched");
           o.fulfilment = "Delivered";
-          if (o.state === "cod") o.state = "paid";
         } else {
           check(
             typeof a.tracking === "string" &&
@@ -389,6 +489,8 @@ module.exports = ({
         }
       }
       set("order:" + id, o);
+      audit(actor, action, id, o.fulfilment);
+      notify(o, action);
     } else if (type === "inventory") {
       move(s, a.sku, a.site, int(a.delta, -1000000), actor, String(a.reason));
     } else {
@@ -504,6 +606,12 @@ module.exports = ({
               if (item.collection === old) item.collection = r.name;
           }
         }
+        if (type === "expenses")
+          check(
+            r.name && /^\d{4}-\d\d-\d\d$/.test(r.incurred),
+            "Provide a description and date (YYYY-MM-DD)",
+          );
+        if (type === "support" || type === "couriers") check(r.name);
         if ("amount" in r) r.amount = int(r.amount);
         if (type === "transfers") check(r.site !== r.destination);
         if (type === "cards") {
@@ -639,6 +747,7 @@ module.exports = ({
               : "text/html",
       );
     function photo(name) {
+      res.setHeader("Cache-Control", "private, max-age=1800");
       res.setHeader("X-Content-Type-Options", "nosniff");
       if (!uploads.has(name)) return file("media/" + name + ".webp");
       return send(
@@ -667,53 +776,134 @@ module.exports = ({
         "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       );
       res.setHeader("X-Frame-Options", "DENY");
-      const auth = Buffer.from(
-          (req.headers.authorization || "").slice(6),
-          "base64",
-        ).toString(),
-        basicName = auth.split(":")[0],
-        password =
-          basicName === env.ADMIN_USER
-            ? env.ADMIN_PASSWORD
-            : basicName === env.VIEWER_USER
-              ? env.VIEWER_PASSWORD
-              : null,
-        actor =
-          commerce.current(req) ||
-          (!env.RENDER &&
-          !live &&
-          password &&
-          crypto.timingSafeEqual(hash(auth), hash(basicName + ":" + password))
-            ? basicName
-            : null),
+      if (path === "/admin/login" && req.method === "GET")
+        return file("login.html");
+      if (path === "/admin/login.js") return file("login.js");
+      if (path === "/admin/accept") {
+        await commerce.accept(await body(), audit);
+        return send({ ok: true });
+      }
+      if (path === "/admin/sign-in") {
+        await commerce.login(req, res, await body(), device(req));
+        return send({ ok: true });
+      }
+      const actor = commerce.current(req),
         role = commerce.role(actor),
         owner = role === "Owner",
-        writer = owner || role === "Editor";
+        writer =
+          owner ||
+          [
+            "Administrator",
+            "Store Manager",
+            "Editor",
+            "Delivery Manager",
+            "Customer Support",
+          ].includes(role) ||
+          [
+            "Inventory Manager",
+            "Order Manager",
+            "Marketing Manager",
+            "Finance Manager",
+          ].includes(role);
       if (!role) {
-        if ((env.RENDER || live) && (path === "/admin" || path === "/admin/")) {
-          res.writeHead(302, { Location: "/?staff=1" });
+        if (path === "/admin" || path === "/admin/") {
+          res.writeHead(302, { Location: "/admin/login" });
           res.end();
           return true;
         }
         res.statusCode = 401;
-        if (!env.RENDER && !live)
-          res.setHeader(
-            "WWW-Authenticate",
-            'Basic realm="Hind Machines staff"',
-          );
         return send({ error: "Staff access required" });
       }
+      if (path === "/admin/logout") {
+        const b = await body();
+        commerce.logout(req, res, b.all === true);
+        return send({ ok: true });
+      }
+      if (path === "/admin/export") {
+        const report = await body();
+        check(writer && canSee(report.page) && /^[a-z]+$/.test(report.page));
+        audit(actor, "Exported report", report.page);
+        return send({ ok: true });
+      }
+      if (path === "/admin/feed") {
+        check(owner);
+        return send(
+          sql(
+            "select rowid as eventId,* from history order by rowid desc limit 2000",
+          ).all(),
+        );
+      }
+      if (path === "/admin/presence")
+        return send(commerce.presence(req, await body()));
+      const allowedModules = {
+        Analyst: ["dashboard", "reports", "live"],
+        "Delivery Manager": ["orders", "shipments", "deliveries"],
+        "Store Manager": [
+          "orders",
+          "drafts",
+          "products",
+          "customers",
+          "collections",
+          "inventory",
+          "purchases",
+          "transfers",
+          "hidden",
+          "variants",
+        ],
+        "Inventory Manager": [
+          "products",
+          "hidden",
+          "inventory",
+          "purchases",
+          "transfers",
+          "collections",
+        ],
+        "Order Manager": ["orders", "drafts", "products"],
+        "Marketing Manager": [
+          "slides",
+          "pages",
+          "campaigns",
+          "discounts",
+          "products",
+        ],
+        "Customer Support": ["customers", "orders", "support"],
+        "Finance Manager": [
+          "orders",
+          "reports",
+          "dashboard",
+          "cod",
+          "finance",
+          "expenses",
+          "profit",
+          "taxes",
+        ],
+      }[role];
+      const canSee = (t) => !allowedModules || allowedModules.includes(t);
+      const canWrite = (t) =>
+        writer &&
+        canSee(t) &&
+        (!(role === "Marketing Manager" || role === "Order Manager") ||
+          t !== "products");
+      if (path === "/admin/geography.js") return file("geography.js");
+      if (path === "/admin/regions") {
+        check(canSee("live"));
+        res.setHeader("Cache-Control", "private, max-age=86400");
+        return send(require("./regions.json"));
+      }
+      if (path === "/admin/operations.js") return file("operations.js");
       if (path === "/admin" || path === "/admin/") return file("admin.html");
       if (path === "/admin/globe.js") return file("globe.js");
       if (path === "/admin/earth") {
+        check(canSee("live"));
         res.setHeader("Cache-Control", "private, max-age=86400");
         return send(geography);
       }
       if (path === "/admin/live") {
+        check(canSee("live"));
         const time = Date.now(),
           day = Math.floor((time + 19800000) / 86400000) * 86400000 - 19800000;
         const sessions = sql(
-          "select started,seen,cart,checkout,city from visits where started>=? or seen>=?",
+          "select started,seen,cart,checkout,city,screen,device,source,ordered from visits left join visitor_context using(sid) where started>=? or seen>=?",
         ).all(day, time - 600000);
         const prior = new Set(),
           sales = [];
@@ -730,6 +920,9 @@ module.exports = ({
               at: o.created,
               total: o.total,
               city: cityOf(o.address?.city),
+              state: stateName(o.address?.state),
+              cod: o.method === "cod",
+              pending: o.fulfilment !== "Delivered",
               returning: prior.has(o.owner),
               items: o.lines.map((l) => [l.name || l.sku, l.price * l.q]),
             });
@@ -737,7 +930,10 @@ module.exports = ({
         }
         return send({ time, day, sessions, sales });
       }
-      if (path === "/admin/upload" && writer) {
+      if (
+        path === "/admin/upload" &&
+        (canWrite("products") || canWrite("slides"))
+      ) {
         check(
           req.method === "POST" &&
             req.headers.origin === origin &&
@@ -760,7 +956,7 @@ module.exports = ({
           "Invalid WebP image",
         );
         let data;
-        for (let pos = 12; pos + 8 <= total; ) {
+        for (let pos = 12; pos + 8 <= total;) {
           const length = raw.readUInt32LE(pos + 4),
             end = pos + 8 + length;
           check(end <= total, "Invalid WebP chunk");
@@ -809,6 +1005,7 @@ module.exports = ({
       if (path.startsWith("/admin/images/") && images.includes(path.slice(14)))
         return photo(path.slice(14));
       if (path === "/admin/invoice" && req.method === "POST") {
+        check(canSee("orders"));
         const b = await body();
         const o = get("order:" + b.id);
         check(o);
@@ -824,6 +1021,8 @@ module.exports = ({
             writer ? "Administrator" : "Viewer",
           );
         const s = read();
+        if (allowedModules)
+          for (const k of Object.keys(s)) if (!canSee(k)) s[k] = [];
         s.cards.forEach((r) => delete r.hash);
         return send({
           ...s,
@@ -831,12 +1030,83 @@ module.exports = ({
           images,
           uploads: [...uploads].reverse(),
           originals: aliases,
-          orders: orders().map(({ signature, ...o }) => o),
-          customers: sql("select id,name,email,phone from users").all(),
-          events: sql(
-            "select * from activity order by rowid desc limit 20000",
-          ).all(),
-          history: sql("select * from history order by rowid desc").all(),
+          timezone: env.REPORT_TIMEZONE || "Asia/Kolkata",
+          pins: owner
+            ? (env.SERVICE_PINS || "")
+                .split(",")
+                .map((v) => v.trim())
+                .filter(Boolean)
+            : [],
+          integrations: owner
+            ? {
+                Google: !!env.GOOGLE_CLIENT_ID,
+                "Mobile OTP": !!(
+                  env.TWILIO_VERIFY_SID &&
+                  env.TWILIO_ACCOUNT_SID &&
+                  env.TWILIO_AUTH_TOKEN
+                ),
+                "Email OTP": !!(
+                  env.EMAIL_VERIFY_SID &&
+                  env.TWILIO_ACCOUNT_SID &&
+                  env.TWILIO_AUTH_TOKEN
+                ),
+                Notifications: !!(env.NOTIFY_URL && env.NOTIFY_TOKEN),
+                Shipping: !!(env.SHIPPING_URL && env.SHIPPING_TOKEN),
+                "COD switch": env.COD_ENABLED === "true",
+              }
+            : {},
+          active: canSee("live")
+            ? sql("select count(*) n from visits where seen>?").get(
+                Date.now() - 300000,
+              ).n
+            : null,
+          allowedModules,
+          role,
+          sessions: owner ? commerce.sessions() : [],
+          orders: (role === "Analyst"
+            ? orders().map(
+                ({
+                  created,
+                  total,
+                  state,
+                  method,
+                  reserved,
+                  cancelled,
+                  refunded,
+                  fulfilment,
+                  lines,
+                  id,
+                }) => ({
+                  created,
+                  total,
+                  state,
+                  method,
+                  reserved,
+                  cancelled,
+                  refunded,
+                  fulfilment,
+                  lines,
+                  id,
+                  address: {},
+                }),
+              )
+            : canSee("orders")
+              ? orders()
+              : []
+          ).map(({ signature, ...o }) => o),
+          customers: canSee("customers")
+            ? sql("select id,name,email,phone from users").all()
+            : [],
+          events: !canSee("dashboard")
+            ? []
+            : sql(
+                "select * from activity order by rowid desc limit 20000",
+              ).all(),
+          history: !canSee("history")
+            ? []
+            : sql(
+                "select rowid as eventId,* from history order by rowid desc limit 2000",
+              ).all(),
           staff: [
             {
               name: actor,
@@ -844,27 +1114,25 @@ module.exports = ({
               access: "Active",
             },
             ...(owner
-              ? commerce
-                  .accounts()
-                  .map((a) => ({
-                    name: a.name,
-                    role: a.role,
-                    access: a.disabled ? "Suspended" : "Active",
-                  }))
-              : []),
-            ...(owner && env.VIEWER_USER && env.VIEWER_PASSWORD
-              ? [
-                  {
-                    name: env.VIEWER_USER,
-                    role: "Viewer",
-                    access: get("viewerDisabled") ? "Suspended" : "Active",
-                  },
-                ]
+              ? commerce.accounts().map((a) => ({
+                  name: a.name,
+                  employee: a.employee,
+                  fullName: a.fullName,
+                  designation: a.designation,
+                  email: a.email,
+                  department: a.department,
+                  joined: a.joined,
+                  role: a.role,
+                  access: a.invite
+                    ? "Invited"
+                    : a.disabled
+                      ? "Suspended"
+                      : "Active",
+                }))
               : []),
           ],
           actor,
           owner,
-          preview,
           writer,
           live,
           at: now(),
@@ -872,6 +1140,24 @@ module.exports = ({
       }
       if (path === "/admin/change" && writer) {
         const b = await body();
+        check(
+          canWrite(b.type === "bulk" ? b.target : b.type),
+          "Permission denied",
+        );
+        if (role === "Customer Support") check(b.type === "support");
+        if (role === "Delivery Manager")
+          check(
+            b.type === "orders" &&
+              ["Tracking", "Dispatch", "Deliver"].includes(b.action),
+          );
+        if (role === "Finance Manager")
+          check(
+            b.type === "expenses" ||
+              (b.type === "orders" &&
+                ["Collect COD", "Settle COD"].includes(b.action)),
+          );
+        if (["Collect COD", "Settle COD"].includes(b.action))
+          check(owner || role === "Finance Manager");
         if (!owner)
           check(
             !["staff", "preferences"].includes(b.type) &&
@@ -879,23 +1165,7 @@ module.exports = ({
             "Owner permission required",
           );
         if (b.type === "staff") {
-          if (b.name !== env.VIEWER_USER || !env.VIEWER_USER) {
-            await commerce.staff(b, actor, audit);
-            return send({ ok: true });
-          }
-          check(
-            env.VIEWER_USER &&
-              b.name === env.VIEWER_USER &&
-              typeof b.disabled === "boolean",
-          );
-          tx(() => {
-            set("viewerDisabled", b.disabled);
-            audit(
-              actor,
-              b.disabled ? "Suspend viewer" : "Restore viewer",
-              b.name,
-            );
-          });
+          await commerce.staff(b, actor, audit);
           return send({ ok: true });
         }
         if (b.type === "bulk") {
@@ -983,17 +1253,30 @@ module.exports = ({
       res.statusCode = 403;
       return send({ error: "Forbidden" });
     }
+    if (path === "/hind-machines-logo.png") {
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      return send(fs.readFileSync("hind-machines-logo.png"), "image/png");
+    }
     if (path === "/delivery-route.png" && req.method === "GET")
       return send(fs.readFileSync("delivery-route.png"), "image/png");
     if (path === "/health") return send({ ok: !!read() });
     if (path === "/event") {
+      if (req.headers.dnt === "1" || req.headers["sec-gpc"] === "1")
+        return send({});
       const b = await body();
-      check(["visit", "cart", "checkout", "pulse"].includes(b.kind));
+      check(["visit", "cart", "checkout", "pulse", "forget"].includes(b.kind));
       const time = Date.now(),
         sid =
           req.headers.cookie?.match(
             /(?:^|; )hm_visit=([0-9a-f]{48})(?:;|$)/,
           )?.[1] || token();
+      if (b.kind === "forget") {
+        sql("delete from visits where sid=?").run(sid);
+        sql("delete from visitor_context where sid=?").run(sid);
+        res.setHeader("Set-Cookie", "hm_visit=; Path=/; HttpOnly; Max-Age=0");
+        return send({});
+      }
+      if (b.consent !== true) return send({});
       res.setHeader(
         "Set-Cookie",
         "hm_visit=" +
@@ -1015,6 +1298,20 @@ module.exports = ({
         b.kind === "checkout" ? time : null,
         city,
       );
+      const screen = ["Product", "Checkout", "Category", "Shop"].includes(
+        b.screen,
+      )
+        ? b.screen
+        : "Shop";
+      const source = /^[a-zA-Z0-9_-]{1,50}$/.test(b.source || "")
+        ? b.source
+        : "Direct";
+      sql(
+        "insert into visitor_context(sid,screen,device,source) values(?,?,?,?) on conflict(sid) do update set screen=excluded.screen",
+      ).run(sid, screen, device(req), source);
+      sql(
+        "delete from visitor_context where sid not in (select sid from visits)",
+      ).run();
       if (b.kind === "pulse") return send({});
       event(b.kind, /^[\w-]{1,60}$/.test(b.source || "") ? b.source : "");
       return send({});
@@ -1028,13 +1325,16 @@ module.exports = ({
     if (
       [
         "/experience.js",
+        "/glass.css",
         "/style.css",
         "/base.css",
         "/store.js",
         "/slides.js",
       ].includes(path)
-    )
+    ) {
+      res.setHeader("Cache-Control", "no-cache");
       return file(path.slice(1));
+    }
     const s = read(),
       allowed = (id) =>
         !id || s.products.some((p) => !p.hidden && String(p.id) === String(id));
@@ -1071,9 +1371,19 @@ module.exports = ({
       return send({ error: "Not found" });
     }
     if (!allowed(params.get("item"))) return redirect();
+    const ratings = new Map(
+      sql(
+        "select item,round(avg(stars),1) as rating,count(*) as reviews from reviews group by item",
+      )
+        .all()
+        .map((r) => [r.item, r]),
+    );
     const products = s.products
       .filter((p) => !p.hidden)
       .map(({ stockBySite, hidden, ...p }) => {
+        const stats = ratings.get(p.id);
+        p.rating = stats?.rating ?? null;
+        p.reviews = stats?.reviews || 0;
         if (!p.price) {
           p.stock = p.availability = "Unavailable";
           p.dispatch = "Price unavailable";
@@ -1104,6 +1414,14 @@ module.exports = ({
     const pref = s.preferences[0];
     return send(
       html
+        .replace(
+          '<body data-page="home">',
+          '<body data-page="' +
+            (["products", "help", "hub"].includes(params.get("page"))
+              ? params.get("page")
+              : "home") +
+            '">',
+        )
         .replaceAll(
           "support@hindmachines.com",
           () => pref.supportEmail || "support@hindmachines.com",
@@ -1163,6 +1481,13 @@ module.exports = ({
   }
   return {
     commit,
+    cancel: (id, owner) =>
+      tx(() =>
+        change(
+          { type: "orders", action: "Cancel", key: token(), id },
+          "Customer " + owner,
+        ),
+      ),
     route: (req, res) => context.run(device(req), () => route(req, res)),
     inventory,
     discount,

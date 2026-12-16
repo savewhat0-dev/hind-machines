@@ -28,6 +28,14 @@ if (fs.existsSync(pack)) {
   console.log("Restored " + restored + " missing images");
 }
 for (const f of [
+  "access.cjs",
+  "backup.cjs",
+  "identity.cjs",
+  "login.js",
+  "geography.js",
+  "reviews.cjs",
+  "notifications.cjs",
+  "operations.js",
   "server.cjs",
   "store.js",
   "experience.js",
@@ -48,6 +56,10 @@ for (const f of [
   "media/duramax-power-tiller-field.webp",
   "media/brush-cutter-carburetor-detail.webp",
   "media/aquaflow-irrigation-pump.webp",
+  "login.html",
+  "glass.css",
+  "regions.json",
+  "hind-machines-logo.png",
   "index.html",
   "base.css",
   "style.css",

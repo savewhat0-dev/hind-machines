@@ -1,94 +1,9 @@
 const crypto = require("node:crypto"),
   E = process.env;
 const derive = require("node:util").promisify(crypto.scrypt);
-module.exports = ({ get, set, sql, token, check, live, preview }) => {
-  const accounts = () => get("staff-list") || [];
-  const ownerIssues = [];
-  if (preview) {
-    if (!E.ADMIN_USER?.trim()) ownerIssues.push("ADMIN_USER missing");
-    else if (E.ADMIN_USER.trim().length > 100) ownerIssues.push("ADMIN_USER exceeds 100 characters");
-    if (!E.ADMIN_PASSWORD) ownerIssues.push("ADMIN_PASSWORD missing");
-    else if (E.ADMIN_PASSWORD.length < 16 || E.ADMIN_PASSWORD.length >= 256)
-      ownerIssues.push("ADMIN_PASSWORD must have 16–255 characters");
-    if (ownerIssues.length) console.warn("Staff setup:", ownerIssues.join(", "));
-    for (const key of ["ADMIN_USER", "ADMIN_PASSWORD"]) {
-      const value = E[key];
-      if (value && (value !== value.trim() || /^(["']).*\1$/.test(value)))
-        console.warn("Staff setup: check surrounding spaces or quotes in", key);
-    }
-  }
-  const role = (name) => {
-    if (!name) return null;
-    if (
-      name === E.ADMIN_USER &&
-      E.ADMIN_PASSWORD &&
-      (!E.RENDER || E.ADMIN_PASSWORD.length >= 16)
-    )
-      return "Owner";
-    if (name === E.VIEWER_USER && E.VIEWER_PASSWORD && !get("viewerDisabled"))
-      return "Viewer";
-    return accounts().find((x) => x.name === name && !x.disabled)?.role;
-  };
-  const cookie = (req) =>
-    req.headers.cookie?.match(/(?:^|; )hmstaff=([a-f0-9]{48})/)?.[1];
-  function current(req) {
-    const s = get("staff-session:" + cookie(req));
-    if (!s || s.until < Date.now() || s.version !== get("version:" + s.name))
-      return null;
-    return role(s.name) ? s.name : null;
-  }
-  async function login(req, res, b) {
-    const { name: input, password } = b;
-    check(
-      typeof input === "string" &&
-        input.trim().length <= 100 &&
-        typeof password === "string" &&
-        password.length < 256,
-    );
-    const key = "staff-attempts:" + Math.floor(Date.now() / 60000);
-    check((get(key) || 0) < 20, "Too many attempts. Try again in one minute.");
-    set(key, (get(key) || 0) + 1);
-    const ids = [E.ADMIN_USER, E.VIEWER_USER, ...accounts().map(x => x.name)].filter(Boolean);
-    const matches = ids.filter(id => id.trim().toLowerCase() === input.trim().toLowerCase());
-    const name = ids.includes(input) ? input : matches.length === 1 ? matches[0] : input.trim();
-    const a = accounts().find((x) => x.name === name);
-    const secret =
-      name === E.ADMIN_USER
-        ? E.ADMIN_PASSWORD
-        : name === E.VIEWER_USER
-          ? E.VIEWER_PASSWORD
-          : null;
-    const digest = (v) => crypto.createHash("sha256").update(v).digest();
-    const valid = secret
-      ? crypto.timingSafeEqual(digest(password), digest(secret))
-      : crypto.timingSafeEqual(
-          await derive(password, a?.salt || "unknown", 64),
-          a ? Buffer.from(a.digest, "hex") : Buffer.alloc(64),
-        );
-    check(
-      valid && role(name) && !(name === E.ADMIN_USER && ownerIssues.length),
-      ownerIssues.length
-        ? "Staff setup is incomplete. Ask the owner to check the Staff setup warnings in Render logs."
-        : "Staff sign-in failed. Check your credentials or contact the store owner.",
-    );
-    const id = token();
-    set("staff-session:" + id, {
-      name,
-      until: Date.now() + 3600000,
-      version: get("version:" + name),
-    });
-    res.setHeader(
-      "Set-Cookie",
-      "hmstaff=" +
-        id +
-        "; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600" +
-        (live || E.RENDER ? "; Secure" : ""),
-    );
-  }
-  function logout(req, res) {
-    if (cookie(req)) set("staff-session:" + cookie(req), null);
-    res.setHeader("Set-Cookie", "hmstaff=; HttpOnly; Path=/; Max-Age=0");
-  }
+module.exports = ({ get, set, sql, token, check, live }) => {
+  const access = require("./access.cjs")({ get, set, sql, token, check, live });
+  const { accounts, role } = access;
   async function staff(b, actor, audit) {
     check(role(actor) === "Owner", "Owner access required");
     const { name, password } = b;
@@ -97,10 +12,77 @@ module.exports = ({ get, set, sql, token, check, live, preview }) => {
         name !== E.ADMIN_USER &&
         name !== E.VIEWER_USER,
     );
+    const roles = [
+      "Editor",
+      "Viewer",
+      "Inventory Manager",
+      "Order Manager",
+      "Marketing Manager",
+      "Finance Manager",
+      "Customer Support",
+      "Delivery Manager",
+      "Analyst",
+      "Store Manager",
+      "Administrator",
+    ];
+    if (["Invite", "Reset access", "Update profile"].includes(b.action)) {
+      const list = accounts();
+      let a = list.find((x) => x.name === name);
+      check(
+        name.trim() === name &&
+          /^[\w .-]{2,60}$/.test(name) &&
+          name.toLowerCase() !== E.ADMIN_USER.trim().toLowerCase(),
+      );
+      if (b.action === "Invite") {
+        check(
+          !list.some((x) => x.name.toLowerCase() === name.toLowerCase()),
+          "ID already exists.",
+        );
+        a = { name, employee: token().slice(0, 8) };
+        list.push(a);
+      }
+      check(a);
+      if (b.action !== "Reset access") {
+        check(
+          roles.includes(b.role) &&
+            typeof b.email === "string" &&
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email),
+          "Check role and work email.",
+        );
+        Object.assign(a, {
+          role: b.role,
+          email: b.email.slice(0, 120),
+          department: String(b.department || "").slice(0, 60),
+          fullName: String(b.fullName || "").slice(0, 90),
+          designation: String(b.designation || "").slice(0, 90),
+        });
+      }
+      if (b.action !== "Update profile") {
+        check(/^[a-f0-9]{64}$/.test(b.invite));
+        a.invite = b.invite;
+        a.expires = Date.now() + 86400000;
+        a.disabled = true;
+        delete a.digest;
+        delete a.mfa;
+      }
+      set("staff-list", list);
+      set("version:" + name, token());
+      audit(actor, b.action, name, a.role);
+      return;
+    }
     if (b.action === "Create") {
       check(
         /^[\w .-]{2,60}$/.test(name) &&
-          ["Editor", "Viewer"].includes(b.role) &&
+          [
+            "Editor",
+            "Viewer",
+            "Inventory Manager",
+            "Order Manager",
+            "Marketing Manager",
+            "Finance Manager",
+            "Customer Support",
+          ].includes(b.role) &&
+          /^[A-Z2-7]{32}$/.test(b.mfa || "") &&
           typeof password === "string" &&
           password.length >= 16 &&
           password.length <= 128,
@@ -109,19 +91,69 @@ module.exports = ({ get, set, sql, token, check, live, preview }) => {
       const salt = token(),
         digest = (await derive(password, salt, 64)).toString("hex");
       const list = accounts();
-      check(!list.some((a) => a.name === name), "Staff ID already in use.");
-      list.push({ name, salt, digest, role: b.role });
+      check(
+        ![E.ADMIN_USER, ...list.map((a) => a.name)].some(
+          (id) => id?.trim().toLowerCase() === name.trim().toLowerCase(),
+        ) && name.trim() === name,
+        "Staff ID already in use.",
+      );
+      list.push({
+        name,
+        salt,
+        digest,
+        mfa: b.mfa,
+        department: String(b.department || "").slice(0, 60),
+        email: String(b.email || "").slice(0, 120),
+        joined: Date.now(),
+        role: b.role,
+      });
       set("staff-list", list);
       audit(actor, "Created " + b.role, name);
     } else {
       const list = accounts(),
         a = list.find((x) => x.name === name);
       check(a && typeof b.disabled === "boolean");
+      check(a.digest && a.mfa, "Reset access to enroll this employee first.");
       a.disabled = b.disabled;
       set("staff-list", list);
       set("version:" + name, token());
       audit(actor, a.disabled ? "Suspended staff" : "Restored staff", name);
     }
+  }
+  async function accept(b, audit) {
+    const hash = crypto
+      .createHash("sha256")
+      .update(String(b.invite))
+      .digest("hex");
+    const valid = (x) =>
+      x.invite === hash && x.expires > Date.now() && x.name === b.name;
+    check(accounts().some(valid), "Invitation expired or invalid.");
+    check(
+      typeof b.password === "string" &&
+        b.password.length >= 16 &&
+        b.password.length <= 128 &&
+        /^[A-Z2-7]{32}$/.test(b.mfa) &&
+        require("./access.cjs").otp(b.mfa, Math.floor(Date.now() / 30000)) ===
+          b.code,
+      "Check password and authenticator code.",
+    );
+    const salt = token(),
+      digest = (await derive(b.password, salt, 64)).toString("hex");
+    const list = accounts(),
+      a = list.find(valid);
+    check(a);
+    Object.assign(a, {
+      salt,
+      digest,
+      mfa: b.mfa,
+      joined: a.joined || Date.now(),
+      disabled: false,
+    });
+    delete a.invite;
+    delete a.expires;
+    set("staff-list", list);
+    set("mfa:" + a.name, 0);
+    audit(a.name, "Accepted invitation", a.employee || a.name);
   }
   const all = () =>
     sql("select v from kv where k like 'order:%'")
@@ -283,6 +315,7 @@ module.exports = ({ get, set, sql, token, check, live, preview }) => {
             o.reserved &&
             !o.refunded &&
             !o.cancelled &&
+            !o.reverse &&
             !o.refundId &&
             ["paid", "cod"].includes(o.state) &&
             o.fulfilment !== "Delivered" &&
@@ -345,8 +378,11 @@ module.exports = ({ get, set, sql, token, check, live, preview }) => {
             result.status === "Delivered" &&
             latest.state === "cod" &&
             result.collected === true
-          )
+          ) {
             latest.state = "paid";
+            latest.collectedAt = Date.now();
+            latest.collectedBy = "Courier";
+          }
           set("order:" + o.id, latest);
           set(key, { after: Date.now() + 600000 });
         } catch {
@@ -359,5 +395,5 @@ module.exports = ({ get, set, sql, token, check, live, preview }) => {
   }
   if (live && E.SHIPPING_URL && E.SHIPPING_TOKEN)
     setInterval(() => ship().catch(() => {}), 60000).unref();
-  return { role, current, login, logout, staff, accounts, profile, receipt };
+  return { ...access, accept, staff, profile, receipt };
 };

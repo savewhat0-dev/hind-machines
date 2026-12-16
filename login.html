@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Operations · Hind Machines</title
+  ><link rel="stylesheet" href="/glass.css" />
+  <body class="gateway">
+    <main>
+      <strong>HIND<span>MACHINES</span></strong>
+      <h1>Staff sign in</h1>
+      <form method="post">
+        <label
+          >Staff ID<input
+            required
+            maxlength="100"
+            name="name"
+            autocomplete="username" /></label
+        ><label
+          >Password<input
+            type="password"
+            required
+            maxlength="256"
+            name="password"
+            autocomplete="current-password" /></label
+        ><label
+          >Authenticator code<input
+            required
+            name="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            pattern="[0-9]{6}"
+        /></label>
+        <p role="alert"></p>
+        <button>Open dashboard →</button>
+      </form>
+    </main>
+    <script src="/admin/login.js"></script>
+  </body>
+</html>

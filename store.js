@@ -1,3 +1,4 @@
+const store = JSON.parse(document.querySelector("#catalog-data").textContent);
 const catalog = store.products;
 const find = (selector) => document.querySelector(selector);
 const results = find("#products");
@@ -38,10 +39,8 @@ const selectedCategories = new Set(params.getAll("category"));
 let department = "";
 let savedOnly = params.get("saved") === "1";
 let toastTimer;
-let activeProduct;
-let orderItems = [];
-let checkoutOrigin = "cart";
-let requestText = "";
+let chosenPin = "";
+
 const pageSize = 20;
 let listingPage = 1;
 const page = ["products", "help", "hub"].includes(params.get("page"))
@@ -651,9 +650,6 @@ function changeCart(product, step) {
 const screens = {
   product: "Product details",
   cart: "Your cart",
-  checkout: "Checkout",
-  review: "Review order",
-  ready: "Send order request",
   compare: "Compare machines",
 };
 function showScreen(screen) {
@@ -677,131 +673,6 @@ function cartItems() {
   return catalog
     .filter((product) => cart[product.id] > 0)
     .map((product) => ({ product, quantity: cart[product.id] }));
-}
-
-function subtotal() {
-  return orderItems.reduce(
-    (sum, item) => sum + item.product.price * item.quantity,
-    0,
-  );
-}
-
-function renderOrderSummary(selector) {
-  find(selector).innerHTML =
-    orderItems
-      .map(
-        ({ product, quantity }) =>
-          '<div class="order-line"><span>' +
-          product.name +
-          " × " +
-          quantity +
-          "</span><strong>" +
-          money.format(product.price * quantity) +
-          "</strong></div>",
-      )
-      .join("") +
-    '<div class="order-line total"><span>Equipment subtotal</span><strong>' +
-    money.format(subtotal()) +
-    "</strong></div>";
-}
-
-function oldEmailCheckout(items, origin) {
-  if (!items.length) return;
-  orderItems = items;
-  checkoutOrigin = origin;
-  renderOrderSummary("#checkout-summary");
-  showScreen("checkout");
-}
-
-const checkoutForm = find("#checkout-form");
-function deliveryDetails() {
-  return Object.fromEntries(
-    [...new FormData(checkoutForm)].map(([key, value]) => [key, value.trim()]),
-  );
-}
-
-checkoutForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  for (const name of ["name", "address", "city"]) {
-    const input = checkoutForm.elements.namedItem(name);
-    input.value = input.value.trim();
-  }
-  if (!checkoutForm.reportValidity()) return;
-  const details = deliveryDetails();
-  const panel = find("#delivery-review");
-  panel.replaceChildren();
-  const heading = document.createElement("h3");
-  heading.textContent = "Delivery contact";
-  panel.append(heading);
-  for (const line of [
-    details.name,
-    details.email,
-    details.address,
-    details.city + " · " + details.pin,
-  ]) {
-    const paragraph = document.createElement("p");
-    paragraph.textContent = line;
-    panel.append(paragraph);
-  }
-  renderOrderSummary("#review-summary");
-  showScreen("review");
-});
-
-function prepareRequest() {
-  const details = deliveryDetails();
-  const items = orderItems.map(
-    ({ product, quantity }) =>
-      quantity +
-      " × " +
-      product.name +
-      " — " +
-      money.format(quantity * product.price),
-  );
-  const ref =
-    "HM-" +
-    (
-      globalThis.crypto?.randomUUID?.().slice(0, 8) || Date.now().toString(36)
-    ).toUpperCase();
-  requestText = [
-    "Hello Hind Machines,",
-    "",
-    "I would like to request an order for the following equipment:",
-    ...items,
-    "",
-    "Request reference: " + ref,
-    "Equipment subtotal: " + money.format(subtotal()),
-    ...(details.offer ? ["Offer code for confirmation: " + details.offer] : []),
-    "",
-    "Delivery details:",
-    details.name,
-    details.email,
-    details.address,
-    details.city + " " + details.pin,
-    "",
-    "Please confirm availability, delivery charges and payment options. Thank you.",
-  ].join("\r\n");
-  find("#send-order").href =
-    "mailto:" +
-    store.supportEmail +
-    "?subject=" +
-    encodeURIComponent("Hind Machines order request " + ref) +
-    "&body=" +
-    encodeURIComponent(requestText);
-  find("#order-reference").textContent = ref;
-  rememberOrder(ref, subtotal(), orderItems);
-  renderOrderSummary("#ready-summary");
-  showScreen("ready");
-}
-
-function downloadRequest() {
-  const file = URL.createObjectURL(
-    new Blob([requestText], { type: "text/plain;charset=utf-8" }),
-  );
-  const download = document.createElement("a");
-  download.href = file;
-  download.download = "Hind-Machines-order-request.txt";
-  download.click();
-  setTimeout(() => URL.revokeObjectURL(file), 1000);
 }
 
 categoryList.addEventListener("click", (event) => {
@@ -863,31 +734,6 @@ cartDialog.addEventListener("click", (event) => {
   switch (action) {
     case "close":
       cartDialog.close();
-      break;
-    case "back":
-      if (checkoutOrigin === "product") showProduct(activeProduct);
-      else if (checkoutOrigin === "catalog") cartDialog.close();
-      else showScreen("cart");
-      break;
-    case "edit":
-      showScreen("checkout");
-      break;
-    case "prepare":
-      prepareRequest();
-      break;
-    case "download":
-      downloadRequest();
-      break;
-    case "detail-add":
-      if (changeCart(activeProduct, 1)) showScreen("cart");
-      else announce("The available quantity is already in your cart.");
-      break;
-    case "detail-buy":
-      startCheckout([{ product: activeProduct, quantity: 1 }], "product");
-      break;
-    case "detail-compare":
-      toggleCompare(activeProduct.id);
-      showProduct(activeProduct);
       break;
   }
 });
@@ -1212,47 +1058,6 @@ find("#recent-products").addEventListener("click", (event) => {
     );
 });
 
-const ordersKey = "hind-machines-order-requests-v1";
-function rememberOrder(reference, total, items) {
-  const requests = storedList(ordersKey);
-  save(
-    ordersKey,
-    [{ reference, total, items: items.length }, ...requests].slice(0, 12),
-  );
-  renderOrders();
-}
-function renderOrders() {
-  const entries = storedList(ordersKey);
-  const block = find("#local-orders");
-  block.replaceChildren();
-  const title = document.createElement("h3");
-  title.textContent = "Order requests on this device";
-  block.append(title);
-  if (!entries.length) {
-    const text = document.createElement("p");
-    text.textContent = "No order requests prepared yet.";
-    block.append(text);
-  }
-  for (const entry of entries) {
-    const row = document.createElement("p");
-    row.className = "hub-order";
-    row.append(
-      makeLink(
-        entry.reference,
-        "?page=help&topic=track&model=" +
-          encodeURIComponent(entry.reference) +
-          "#enquire",
-      ),
-    );
-    row.append(
-      document.createTextNode(
-        " · " + money.format(entry.total) + " · Email draft prepared",
-      ),
-    );
-    block.append(row);
-  }
-}
-
 const helpTopic = find("#help-topic");
 if (
   [...helpTopic.options].some((option) => option.value === params.get("topic"))
@@ -1327,7 +1132,7 @@ find("#help-form").addEventListener("submit", (event) => {
 renderProducts(page === "products");
 updateCart();
 renderRecent();
-renderOrders();
+
 updateCompareLabel();
 if ("ResizeObserver" in window) {
   const header = find(".header");
@@ -1504,11 +1309,6 @@ const loadScript = (url) =>
 const authReady = api("session").then((c) => {
   config = c;
   account = c.user;
-  if (c.preview) {
-    document.body.classList.add("hosted-preview");
-    find("#member small").textContent =
-      "Store preview · Customer checkout is disabled.";
-  }
   if (account)
     return syncCustomer(account).catch(() =>
       announce("Account sync unavailable"),
@@ -1552,14 +1352,7 @@ function buyer() {
     const holder = document.createElement("div");
     holder.className = "google-option";
     links.append(holder);
-    if (!config.client) {
-      holder.innerHTML =
-        '<button type="button"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-3.82 2.5-8.8.92-10-3.47H2v2.85A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.71 14.11a6.7 6.7 0 0 1 0-4.22V7.04H2a11 11 0 0 0 0 9.92z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.5 10.5 0 0 0 12 1 11 11 0 0 0 2 7.04l3.71 2.85A6.63 6.63 0 0 1 12 5.38z"/></svg> Continue with Google</button>';
-      holder.firstChild.onclick = () =>
-        (error.textContent =
-          "Google sign-in needs a configured client ID. Use mobile sign-in.");
-      return;
-    }
+    if (!config.client) return;
     try {
       await (googleReady ??= loadScript(
         "https://accounts.google.com/gsi/client",
@@ -1583,14 +1376,29 @@ function buyer() {
       error.textContent = e.message;
     }
   }
-  function show(m) {
+  let channel;
+  function show(m, chosen) {
+    if (m === "login")
+      channel = chosen || (config.emailOTP && !account ? "email" : "sms");
+    go.hidden = false;
+    go.disabled = false;
     mode = m;
     clearInterval(timer);
     links.replaceChildren();
     error.textContent = "";
     for (const f of [full, mobile, mail, otp])
       f.disabled = f.parentElement.hidden = !(
-        m === "login" ? [mobile, mail] : m === "otp" ? [otp] : []
+        m === "edit"
+          ? [full]
+          : m === "login"
+            ? channel === "email"
+              ? [mail]
+              : config.sms
+                ? [mobile, mail]
+                : []
+            : m === "otp"
+              ? [otp]
+              : []
       ).includes(f);
     find("#member-title").textContent =
       m === "otp" ? "Enter OTP" : m === "profile" ? "Your account" : "Sign in";
@@ -1598,12 +1406,24 @@ function buyer() {
       m === "profile"
         ? account.email +
           " · " +
-          (account.google ? "Google linked" : "Email unverified")
+          (account.google ? "Google linked" : "Signed in")
         : m === "login"
-          ? "Use your Indian mobile number and email."
+          ? channel === "email"
+            ? "Get a code by email."
+            : config.sms
+              ? "Enter your mobile number and email."
+              : config.client
+                ? "Use your Google account."
+                : "Sign-in is currently unavailable."
           : "";
     go.textContent =
       m === "otp" ? "Verify OTP" : m === "login" ? "Send OTP" : "Open My Hub";
+    if (m === "edit") {
+      full.value = account.name || "";
+      find("#member-title").textContent = "Edit profile";
+      go.textContent = "Save name";
+      action("Back", () => show("profile"));
+    }
     if (m === "login") {
       mail.value = account?.email || mail.value;
       mail.readOnly = !!account;
@@ -1615,25 +1435,21 @@ function buyer() {
         });
     }
     if (m === "profile") {
-      if (!account.phone) action("Verify mobile", () => show("login"));
+      action("Edit name", () => show("edit"));
+      if (!account.phone && config.sms)
+        action("Verify mobile", () => show("login", "sms"));
       if (!account.google) googleButton();
       action("Sign out", async () => {
         await api("logout");
         await finish();
       });
     }
-    if (m === "login" || m === "profile") {
-      if (m === "login" && !account) {
-        const sep = document.createElement("div");
-        sep.className = "orRule";
-        sep.textContent = "or";
-        links.prepend(sep);
-      }
-      staffChoice(links, config);
-      if (config.preview) {
-        go.disabled = true;
-        info.textContent = "Store preview · Customer sign-in is disabled.";
-      }
+    if (m === "login") {
+      go.hidden = !config.sms && !config.emailOTP;
+      if (config.sms && config.emailOTP && !account)
+        action(channel === "email" ? "Use mobile OTP" : "Use email OTP", () =>
+          show("login", channel === "email" ? "sms" : "email"),
+        );
     }
     if (!box.open) box.showModal();
   }
@@ -1641,17 +1457,15 @@ function buyer() {
     go.disabled = true;
     error.textContent = "";
     try {
-      const r = await api("send", details());
+      await api("send", details());
       show("otp");
       otp.value = "";
       otp.focus();
       info.textContent =
-        " +91 ••••••" +
-        details().phone.slice(-4) +
-        (r.code
-          ? " · Demo OTP " + r.code + " · No SMS sent"
-          : " · Check your SMS");
-      action("Edit number", () => show("login"));
+        channel === "email"
+          ? "Check your email for a code."
+          : "Check your SMS ending in " + details().phone.slice(-4);
+      action("Edit contact", () => show("login", channel));
       const resend = action("Resend OTP", () => {
         resend.disabled = true;
         send().then(() => (resend.disabled = false));
@@ -1676,10 +1490,22 @@ function buyer() {
       phone: mobile.value.replace(/[ ()-]/g, "").replace(/^\+91/, ""),
       email: mail.value.trim().toLowerCase(),
       code: otp.value,
+      channel,
     };
   }
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (mode === "edit") {
+      try {
+        await api("account", { name: full.value.trim() });
+        account.name = full.value.trim();
+        show("profile");
+        sync();
+      } catch (e) {
+        error.textContent = e.message;
+      }
+      return;
+    }
     if (mode === "profile") {
       location.href = "?page=hub";
       return;
@@ -1702,14 +1528,10 @@ function buyer() {
     await authReady;
     config = await api("session");
     account = config.user;
-    show(account?.phone ? "profile" : "login");
+    show(account ? "profile" : "login");
   };
-  find("#member small").textContent = "Use sample details in test mode.";
+  find("#member small").textContent = "";
   authReady.then(sync);
-  if (params.has("staff"))
-    authReady.then(() => {
-      trigger.click();
-    });
   if (page === "hub") {
     const b = document.createElement("button");
     b.className = "primary";
@@ -1718,58 +1540,22 @@ function buyer() {
     find(".hub-page .service-heading").append(b);
   }
 })();
-async function payServer(d, rows, total, result) {
-  await authReady;
-  const session = await api("session");
-  account = session.user;
-  if (!account?.phone) {
+async function payServer(d, rows, total) {
+  const current = await api("session");
+  if (current.user?.email !== d.owner) {
     find(".client-actions a").click();
-    throw Error("Verify your mobile number, then continue.");
+    throw Error("Sign in with the account that started this order.");
   }
-  const payload = {
-    ...d,
-    result,
+  const r = await api("pay", {
+    id: d.id,
+    address: d.address,
+    lines: d.lines,
+    coupon: d.coupon,
+    method: "cod",
     amount: total,
-    prices: rows.map((r) => r.p.price),
-  };
-  const check = () => api("status", { id: d.id });
-  let r = d.pending ? await check() : await api("pay", payload);
-  if (r.state === "changed") return r;
-  if (r.state === "ready" && d.pending) r.state = "cancelled";
-  if (r.rid && ["ready", "failed"].includes(r.state) && !d.pending) {
-    if (!window.Razorpay)
-      await loadScript("https://checkout.razorpay.com/v1/checkout.js");
-    const method = d.method === "bank" ? "netbanking" : d.method;
-    d.pending = true;
-    save("hm-flow-" + d.id, d);
-    const outcome = await new Promise((resolve) => {
-      const rz = new Razorpay({
-        key: config.key,
-        order_id: r.rid,
-        amount: r.total * 100,
-        currency: "INR",
-        name: "Hind Machines",
-        config: {
-          display: {
-            blocks: {
-              selected: { name: "Payment method", instruments: [{ method }] },
-            },
-            sequence: ["block.selected"],
-            preferences: { show_default_blocks: false },
-          },
-        },
-        handler: () => resolve("pending"),
-        modal: { ondismiss: () => resolve("cancelled") },
-      });
-      rz.on("payment.failed", () => {
-        rz.close();
-        resolve("failed");
-      });
-      rz.open();
-    });
-    r = await check();
-    if (r.state === "ready") r.state = outcome;
-  }
+    variants: rows.map((l) => l.p.variant || ""),
+    prices: rows.map((l) => l.p.price),
+  });
   return r;
 }
 
@@ -1807,14 +1593,7 @@ async function payServer(d, rows, total, result) {
       arrow +
       "</a>",
   );
-  const browse = document.createElement("details");
-  browse.className = "browse";
-  browse.innerHTML =
-    "<summary>" +
-    icon('<path d="M3 5h18M3 12h18M3 19h18"/>', 18) +
-    " Browse categories</summary>";
-  browse.append(find(".client-categories"));
-  find(".nav-inner").prepend(browse);
+  const browse = find(".browse");
   document.addEventListener("click", (e) => {
     if (!browse.contains(e.target)) browse.open = false;
   });
@@ -1824,7 +1603,7 @@ async function payServer(d, rows, total, result) {
       browse.firstChild.focus();
     }
   };
-  find(".nav-inner").append(find(".header-whatsapp"));
+
   if (page === "home" || page === "products") {
     find(".category-section").hidden = false;
     [...categoryList.children].slice(8).forEach((b) => (b.hidden = true));
@@ -2089,16 +1868,17 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
   const pin = find("#item-pin input");
   find("#item-pin").onsubmit = (e) => {
     e.preventDefault();
-    checkoutForm.elements.namedItem("pin").value = pin.value;
+    chosenPin = pin.value;
     const note = find("#pin-note");
-    note.textContent = "PIN " + pin.value + " selected. ";
-    const link = document.createElement("a");
-    link.href =
-      "?page=help&topic=contact&model=" +
-      encodeURIComponent(p.name + " · PIN " + pin.value) +
-      "#enquire";
-    link.textContent = "Ask the seller for delivery dates and charges.";
-    note.append(link);
+    note.textContent = "Checking…";
+    api("pin", { pin: pin.value })
+      .then(
+        (r) =>
+          (note.textContent = r.served
+            ? "Delivery available"
+            : "Outside delivery area"),
+      )
+      .catch((e) => (note.textContent = e.message));
   };
   const viewer = document.createElement("dialog");
   viewer.className = "photo-view";
@@ -2152,7 +1932,7 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
  <label>Display name<input name="author" required maxlength="48" pattern=".*\\S.*"></label>
  <label>Your review<textarea name="body" rows="4" required maxlength="1200" placeholder="How did the equipment perform?"></textarea></label>
  <label>Add photos (optional)<input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp"></label>
- <small>Up to 3 JPG, PNG or WebP images, 5 MB each. Reviews are saved only in this browser.</small>
+ <small>Up to 3 JPG, PNG or WebP images, 5 MB each. Only verified buyers can publish a review.</small>
  <div id="rv-preview"></div><p role="alert"></p><button type="submit">Save review</button></form>`;
   document.body.append(writer);
   const form = writer.querySelector("form"),
@@ -2175,15 +1955,13 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
           1,
         )
       : null;
-    const value = rated ? p.rating : avg;
+    const value = avg;
     rating.innerHTML = value
       ? "<strong>" +
         value +
         "</strong>" +
         score(value) +
-        (rated
-          ? p.reviews + " catalog ratings"
-          : reviews.length + " local reviews")
+        (reviews.length + " reviews")
       : "Be the first to review";
     summary.innerHTML = value
       ? "<b>" +
@@ -2191,14 +1969,9 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
         " <small>/ 5</small></b>" +
         score(value) +
         "<p>" +
-        (rated ? p.reviews + " catalog ratings" : "Based on local reviews") +
+        "Verified reviews" +
         "</p>"
       : "No ratings yet";
-    if (avg && rated)
-      summary.insertAdjacentHTML(
-        "beforeend",
-        "<p>On this browser · " + avg + " out of 5</p>",
-      );
     urls.forEach((u) => URL.revokeObjectURL(u));
     urls = [];
     list.replaceChildren();
@@ -2213,11 +1986,11 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
         '<small></small><p></p><div></div><button class="rv-remove">Delete review</button>';
       card.firstChild.textContent = r.author;
       card.querySelector("small").textContent =
-        "This browser · " +
+        "Verified purchase · " +
         new Date(r.time).toLocaleDateString("en-IN", { dateStyle: "medium" });
       card.querySelector("p").textContent = r.body;
       for (const blob of r.photos) {
-        const src = URL.createObjectURL(blob);
+        const src = blob;
         urls.push(src);
         const b = document.createElement("button"),
           img = new Image();
@@ -2227,48 +2000,29 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
         b.onclick = () => view(src, "Review photo");
         card.querySelector("div").append(b);
       }
-      card.lastChild.onclick = () => {
-        if (!confirm("Delete this review and its photos from this browser?"))
-          return;
-        const tx = db.transaction("posts", "readwrite");
-        tx.objectStore("posts").delete(r.id);
-        tx.oncomplete = () => {
-          reviews = reviews.filter((i) => i.id !== r.id);
-          draw();
+      if (!r.mine) card.lastChild.remove();
+      else
+        card.lastChild.onclick = async () => {
+          if (!confirm("Delete this review?")) return;
+          try {
+            await api("reviews", { item: p.id, remove: true });
+            await loadReviews();
+          } catch (e) {
+            announce(e.message);
+          }
         };
-        tx.onabort = () => announce("Could not remove review.");
-      };
       list.append(card);
     }
   }
   draw();
-  function unavailable() {
-    err.textContent =
-      "Browser storage is unavailable. Enable site data to save reviews.";
+  async function loadReviews() {
+    reviews = await api("reviews", { item: p.id });
+    draw();
   }
-  try {
-    const req = indexedDB.open("hind-machine-reviews", 1);
-    req.onupgradeneeded = () =>
-      req.result
-        .createObjectStore("posts", { keyPath: "id", autoIncrement: true })
-        .createIndex("item", "item");
-    req.onerror = unavailable;
-    req.onsuccess = () => {
-      db = req.result;
-      const get = db
-        .transaction("posts")
-        .objectStore("posts")
-        .index("item")
-        .getAll(p.id);
-      get.onsuccess = () => {
-        reviews = get.result.reverse();
-        draw();
-      };
-      get.onerror = unavailable;
-    };
-  } catch {
-    unavailable();
-  }
+  loadReviews().catch(() => (list.textContent = "Reviews unavailable."));
+  document.addEventListener("buyer-change", () =>
+    loadReviews().catch(() => {}),
+  );
   function thumbnails() {
     preview.querySelectorAll("img").forEach((i) => URL.revokeObjectURL(i.src));
     preview.replaceChildren();
@@ -2320,9 +2074,8 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
       send.disabled = file.disabled = false;
     }
   };
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    if (!db) return unavailable();
     const data = new FormData(form);
     const post = {
       item: p.id,
@@ -2337,16 +2090,26 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
       return;
     }
     send.disabled = true;
-    const tx = db.transaction("posts", "readwrite"),
-      add = tx.objectStore("posts").add(post);
-    tx.onabort = () => {
-      send.disabled = false;
-      err.textContent = "Could not save. Check available browser storage.";
-    };
-    tx.oncomplete = () => {
-      post.id = add.result;
-      reviews.unshift(post);
-      draw();
+    try {
+      post.photos = await Promise.all(
+        photos.map(async (file) => {
+          const bitmap = await createImageBitmap(file);
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(
+            1,
+            900 / Math.max(bitmap.width, bitmap.height),
+          );
+          canvas.width = bitmap.width * scale;
+          canvas.height = bitmap.height * scale;
+          canvas
+            .getContext("2d")
+            .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          bitmap.close();
+          return canvas.toDataURL("image/webp", 0.78);
+        }),
+      );
+      await api("reviews", { item: p.id, post });
+      await loadReviews();
       writer.close();
       form.reset();
       photos = [];
@@ -2354,8 +2117,12 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
       err.textContent = "";
       send.disabled = false;
       find("#feedback").scrollIntoView();
-      announce("Review saved on this browser.");
-    };
+      announce("Review published.");
+    } catch (e) {
+      err.textContent = e.message;
+    } finally {
+      send.disabled = false;
+    }
   };
 })();
 
@@ -2446,8 +2213,8 @@ function addSelection(p, q) {
   addTimer = setTimeout(() => (added.hidden = true), 4500);
 }
 function startCheckout(items, origin) {
-  if (config?.preview) {
-    announce("Preview only · Checkout is disabled.");
+  if (config && !config.ordering) {
+    announce("Ordering is currently unavailable.");
     return;
   }
   if (!items.length || !items.every((i) => validLine(i.product, i.quantity))) {
@@ -2464,12 +2231,12 @@ function startCheckout(items, origin) {
         id: product.id,
         q: quantity,
       })),
-      pin: checkoutForm.elements.namedItem("pin").value,
+      pin: chosenPin,
       step: 1,
     };
   save("hm-flow-" + id, draft);
   if (!read("hm-flow-" + id).id) {
-    announce("Allow browser storage to start this demo checkout.");
+    announce("Allow browser storage to start checkout.");
     return;
   }
   if (cartDialog.open) cartDialog.close();
@@ -2486,7 +2253,7 @@ function startCheckout(items, origin) {
   const orders = () => storedList("hm-purchases");
   if (page === "hub" || (page === "help" && params.get("topic") === "track")) {
     const historyPanel = document.createElement("div");
-    historyPanel.className = "demo-orders";
+    historyPanel.className = "customer-orders";
     historyPanel.id = "accountOrders";
     historyPanel.innerHTML =
       "<h3>My orders</h3><button class='accountOrder'>Sign in to see your orders</button>";
@@ -2541,7 +2308,17 @@ function startCheckout(items, origin) {
   const addressKey = () => "hm-addresses-" + (buyer()?.email || "guest");
   const book = () => storedList(addressKey());
   const str = (a) =>
-    [a.house, a.street, a.area, a.landmark, a.city, a.state]
+    [
+      a.house,
+      a.building,
+      a.street,
+      a.area,
+      a.landmark,
+      a.city,
+      a.district,
+      a.state,
+      a.country,
+    ]
       .filter(Boolean)
       .map(esc)
       .join(", ") +
@@ -2550,9 +2327,6 @@ function startCheckout(items, origin) {
   const address = (a) =>
     `<strong>${esc(a.name)} · ${esc(a.type)}</strong><p>${str(a)}</p><p>+91 ${esc(a.phone)}</p>`;
   const methods = {
-    upi: "UPI",
-    card: "Credit or debit card",
-    bank: "Net banking",
     cod: "Cash on delivery",
   };
   const subtotalAt = (fn) => rows.reduce((s, l) => s + fn(l.p) * l.q, 0);
@@ -2563,6 +2337,11 @@ function startCheckout(items, origin) {
       const row = rows.find((r) => r.id === line.id);
       row.p = {
         ...row.p,
+        name:
+          row.p.variant !== line.variant && line.variant
+            ? row.p.name.split(" · ")[0] + " · " + line.variant
+            : row.p.name,
+        variant: line.variant,
         price: line.price,
         oldPrice: Math.max(row.p.oldPrice || 0, line.price),
         discount: "",
@@ -2573,16 +2352,15 @@ function startCheckout(items, origin) {
   }
   applyPrices();
   const fee = () => (sale >= 5000 ? 0 : 99);
-  const total = () => sale + fee() - (d.saving || 0);
-  const cod = () => total() <= 50000 && !d.address.pin.endsWith("00");
+  const total = () => sale + fee() + (config?.fee || 0) - (d.saving || 0);
   const fmt = (n) => money.format(n);
   const eta = () => {
-    const days =
-      Math.max(
-        ...rows.map((l) =>
-          Number(l.p.dispatch.match(/ships in (\d+)/)?.[1] || 3),
-        ),
-      ) + (d.address.pin.startsWith("7") ? 2 : 4);
+    const dispatch = rows.map((l) =>
+      Number(l.p.dispatch?.match(/ships in (\d+)/i)?.[1] || 0),
+    );
+    if (!config?.transit || dispatch.some((n) => !n))
+      return "Confirmed at dispatch";
+    const days = Math.max(...dispatch) + config.transit;
     return [days, days + 2]
       .map((n) =>
         new Date((d.done || Date.now()) + n * 86400000).toLocaleDateString(
@@ -2634,14 +2412,20 @@ function startCheckout(items, origin) {
     root
       .querySelectorAll("[data-stepno]")
       .forEach((b) => (b.onclick = () => go(+b.dataset.stepno)));
-    authReady.then(() => {
-      find("#mode-note").textContent = config.live
-        ? "Hind Machines"
-        : config.key
-          ? "Razorpay test mode"
-          : "Local sandbox · No charges";
-    });
+    find("#mode-note").textContent = "Hind Machines";
     const area = find("#flow-body");
+    if (!user) {
+      area.innerHTML =
+        '<section class="box"><h1>Sign in to continue</h1><button class="go">Sign in</button></section>';
+      area.querySelector("button").onclick = find("#signin").onclick;
+      return;
+    }
+    if (d.owner && d.owner !== user.email) {
+      area.textContent = "Sign in with the account that started checkout.";
+      return;
+    }
+    d.owner = user.email;
+    persist();
     if (step === 1) delivery(area);
     else if (step === 2) summary(area);
     else if (step === 3) payment(area);
@@ -2657,20 +2441,58 @@ function startCheckout(items, origin) {
       ["phone", "Mobile number (+91)", a.phone ?? u?.phone],
       ["pin", "PIN code", a.pin ?? d.pin],
       ["house", "House or flat number"],
-      ["street", "Building or street"],
+      ["building", "Building (optional)"],
+      ["street", "Street"],
+      ["email", "Email address", a.email || u?.email],
+      ["alternate", "Alternate mobile (optional)"],
       ["area", "Area or locality"],
-      ["city", "City or district"],
+      ["city", "City"],
+      ["district", "District"],
+      ["country", "Country", "India"],
       ["state", "State"],
       ["landmark", "Landmark (optional)"],
     ];
     area.innerHTML = `<div class="flow-grid"><section class="box"><div class="fhead"><h1>Delivery address</h1><button id="new-address">+ Add new</button></div>
    ${savedList.length ? '<div class="saved-list">' + savedList.map((s, i) => `<button data-address="${i}" aria-pressed="${a.id === s.id}">${address(s)}<em>Select & edit</em></button>`).join("") + "</div>" : ""}
    <form id="shipping-form" novalidate><div class="form-grid">
-   ${fields.map(([k, label, v]) => `<label>${label}<input name="${k}" maxlength="${k === "pin" ? 6 : k === "phone" ? 10 : 90}" ${["pin", "phone"].includes(k) ? 'inputmode="numeric"' : ""} value="${esc(v ?? a[k])}" ${k === "landmark" ? "" : "required"}><small role="alert"></small></label>`).join("")}
+   ${fields.map(([k, label, v]) => `<label>${label}<input name="${k}" maxlength="${k === "pin" ? 6 : k === "phone" ? 10 : 90}" ${["pin", "phone"].includes(k) ? 'inputmode="numeric"' : ""} value="${esc(v ?? a[k])}" ${k === "country" ? "readonly" : ["landmark", "building", "alternate"].includes(k) ? "" : "required"}><small role="alert"></small></label>`).join("")}
    <label>Address type<select name="type"><option>Home</option><option ${a.type === "Work" ? "selected" : ""}>Work</option></select></label></div>
    <p id="delivery-state" role="status"></p>${button("Deliver to this address")}</form></section>
-   <aside class="box"><h2>In this order</h2>${products(false)}<div class="sum"><strong>Item subtotal</strong><strong>${fmt(sale)}</strong></div><p>Use sample details. Addresses are saved in this browser.</p></aside></div>`;
+   <aside class="box"><h2>In this order</h2>${products(false)}<div class="sum"><strong>Item subtotal</strong><strong>${fmt(sale)}</strong></div></aside></div>`;
     const f = find("#shipping-form");
+    if (a.id) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "Delete saved address";
+      del.onclick = () => {
+        if (confirm("Delete saved address?")) {
+          save(
+            addressKey(),
+            savedList.filter((s) => s.id !== a.id),
+          );
+          delete d.draft;
+          delete d.address;
+          persist();
+          delivery(area);
+        }
+      };
+      f.append(del);
+    }
+    const def = document.createElement("label");
+    def.innerHTML =
+      '<input type="checkbox" id="makeDefault"> Set as default address';
+    f.querySelector(".form-grid").after(def);
+    f.elements.pin.onblur = async () => {
+      const pin = f.elements.pin.value;
+      if (pinCheck(pin)) return;
+      try {
+        const r = await api("pin", { pin });
+        if (f.elements.pin.value === pin)
+          find("#delivery-state").textContent = r.served
+            ? "Delivery available"
+            : "Outside delivery area";
+      } catch {}
+    };
     function draft() {
       d.draft = {
         id: a.id,
@@ -2726,7 +2548,7 @@ function startCheckout(items, origin) {
             ? pinCheck(v)
             : k === "phone" && !/^[6-9]\d{9}$/.test(v)
               ? "Enter a 10-digit Indian mobile number."
-              : !v && k !== "landmark"
+              : !v && !["landmark", "building", "alternate"].includes(k)
                 ? "This field is required."
                 : "";
         input.nextElementSibling.textContent = problem;
@@ -2744,10 +2566,11 @@ function startCheckout(items, origin) {
       }
       d.address = { ...d.draft, id: d.draft.id || uniqueID() };
       delete d.draft;
-      save(addressKey(), [
-        d.address,
-        ...savedList.filter((s) => s.id !== d.address.id),
-      ]);
+      const list = savedList.filter((s) => s.id !== d.address.id);
+      if (find("#makeDefault").checked || savedList[0]?.id === d.address.id)
+        list.unshift(d.address);
+      else list.push(d.address);
+      save(addressKey(), list);
       persist();
       go(2);
     };
@@ -2770,7 +2593,8 @@ function startCheckout(items, origin) {
      ["Sale discount", "− " + fmt(listPrice - sale)],
      ["Coupon discount", d.coupon ? "− " + fmt(d.saving) : "₹0"],
      ["Delivery", fee() ? fmt(fee()) : "Free"],
-     ["Additional fees & taxes", "₹0"],
+     ["COD charge", fmt(config.fee)],
+     ["Applicable tax", "Included in price"],
    ]
      .map(
        ([k, v]) =>
@@ -2782,7 +2606,7 @@ function startCheckout(items, origin) {
   }
   function summary(area) {
     area.innerHTML = `<div class="flow-grid"><div><section class="box"><div class="fhead"><h2>Deliver to</h2><button id="change">Change</button></div>${address(d.address)}</section>
-   <section class="box"><h1>Order summary</h1>${products()}<form id="coupon"><input aria-label="Coupon code" placeholder="Try WELCOME200" value="${d.coupon ? String(d.coupon).replace(/[^A-Z0-9_-]/g, "") : ""}" ${d.coupon ? "disabled" : ""}><button>${d.coupon ? "Remove" : "Apply"}</button></form><p role="status" id="discount">${d.coupon ? "Applied · " + fmt(d.saving) + " off" : "Demo delivery is free from ₹5,000."}</p></section></div>${prices(button("Continue to Payment"))}</div>`;
+   <section class="box"><h1>Order summary</h1>${products()}<form id="coupon"><input aria-label="Coupon code" placeholder="Coupon code" value="${d.coupon ? String(d.coupon).replace(/[^A-Z0-9_-]/g, "") : ""}" ${d.coupon ? "disabled" : ""}><button>${d.coupon ? "Remove" : "Apply"}</button></form><p role="status" id="discount">${d.coupon ? "Applied · " + fmt(d.saving) + " off" : "Delivery is free from ₹5,000."}</p></section></div>${prices(button("Continue to Payment"))}</div>`;
     find("#change").onclick = () => go(1);
     find("#coupon").onsubmit = async (e) => {
       e.preventDefault();
@@ -2792,6 +2616,7 @@ function startCheckout(items, origin) {
           : find("#coupon input").value.trim().toUpperCase();
         const r = await api("validate", { ...d, coupon });
         d.coupon = coupon;
+        config.fee = r.fee;
         d.saving = r.saving;
         persist();
         summary(area);
@@ -2806,8 +2631,13 @@ function startCheckout(items, origin) {
         const r = await api("validate", d);
         if (
           r.total !== total() ||
-          r.lines.some((l, i) => rows[i].p.price !== l.price)
+          r.lines.some(
+            (l, i) =>
+              rows[i].p.price !== l.price ||
+              (rows[i].p.variant || "") !== l.variant,
+          )
         ) {
+          config.fee = r.fee;
           d.saving = r.saving;
           d.updated = r.lines;
           persist();
@@ -2826,45 +2656,16 @@ function startCheckout(items, origin) {
   }
 
   function payment(area) {
-    if (!d.method || (d.method === "cod" && !cod())) d.method = "upi";
-    const descriptions = {
-      upi: "Use a supported UPI app or QR code.",
-      card: "Includes supported ATM debit cards. No card details required.",
-      bank: "Preview bank authorization.",
-      cod: cod()
-        ? "Pay when your order arrives."
-        : "Unavailable in this demo above ₹50,000 or for PIN codes ending in 00.",
-    };
-    area.innerHTML = `<div class="flow-grid"><section class="box"><h1>Secure payment ${config.live ? "" : "<small>Test mode</small>"}</h1><p>${config.key ? "Online payments open Razorpay Checkout." : "Local simulator. No payment will be taken."}</p>
-   ${Object.entries(methods)
-     .map(
-       ([id, name]) =>
-         `<label class="method"><input type="radio" name="pay" value="${id}" ${id === d.method ? "checked" : ""} ${id === "cod" && !cod() ? "disabled" : ""}><span><strong>${name}</strong><p>${descriptions[id]}</p></span></label>`,
-     )
-     .join("")}
-   <label id="scenario">Demo payment result<select><option>Success</option><option>Failed</option><option>Cancelled</option></select></label></section>
-   ${prices('<p id="pay-msg" role="status"></p>' + button("Pay"))}</div>`;
+    d.method = "cod";
+    persist();
+    area.innerHTML =
+      '<div class="flow-grid"><section class="box"><h1>Cash on delivery</h1><p>Pay when your order arrives.</p>' +
+      address(d.address) +
+      "</section>" +
+      prices('<p id="pay-msg" role="alert"></p>' + button("Place Order")) +
+      "</div>";
     const act = find("#forward"),
-      msg = find("#pay-msg"),
-      scenario = find("#scenario");
-    function choose() {
-      d.method = find("[name=pay]:checked").value;
-      persist();
-      if (d.pending) {
-        area
-          .querySelectorAll("input,select")
-          .forEach((el) => (el.disabled = true));
-      }
-      scenario.hidden = !!config.key || d.method === "cod";
-      act.textContent = d.pending
-        ? "Check payment status"
-        : d.method === "cod"
-          ? "Place Order"
-          : "Pay " + fmt(total());
-      msg.textContent = "";
-    }
-    choose();
-    root.querySelectorAll("[name=pay]").forEach((el) => (el.onchange = choose));
+      msg = find("#pay-msg");
     act.onclick = async () => {
       if (busy) return;
       if (read(key).done) {
@@ -2891,14 +2692,10 @@ function startCheckout(items, origin) {
         .forEach((el) => (el.disabled = true));
       let result;
       try {
-        const r = await payServer(
-          d,
-          rows,
-          total(),
-          find("#scenario select").value,
-        );
+        const r = await payServer(d, rows, total());
         busy = false;
         if (r.state === "changed") {
+          config.fee = r.fee;
           d.saving = r.saving;
           d.updated = r.lines;
           persist();
@@ -2962,15 +2759,8 @@ function startCheckout(items, origin) {
   }
   function complete(area) {
     const tracking = step === 5;
-    const stages = [
-      "Order confirmed",
-      "Packed",
-      "Shipped",
-      "Out for delivery",
-      "Delivered",
-    ];
-    area.innerHTML = `<div class="flow-grid"><div><section class="box"><div class="success-icon">${tick}</div><h1>${tracking ? "Track order" : "Order confirmed"}</h1><p>Order ID · HM-${esc(ref)}</p>
-   ${tracking ? '<ol class="journey">' + stages.map((s, n) => '<li class="' + (n <= d.stage ? "arrived" : "") + '">' + (n <= d.stage ? tick : "<span></span>") + s + "</li>").join("") + '</ol><button id="advance">' + (d.stage === 4 ? "Reset demo tracking" : "Preview next status") + "</button>" : "<p>This demo order stays on your device. No goods will be dispatched.</p>"}
+    area.innerHTML = `<div class="flow-grid"><div><section class="box"><div class="success-icon">${tick}</div><h1>${tracking ? "Track order" : "Checking order…"}</h1><p>Order ID · HM-${esc(ref)}</p>
+   ${tracking ? '<div class="journey"></div>' : "<p>Payment pending collection</p>"}
    </section><section class="box"><h2>Order details</h2>${products()}<h2>Deliver to</h2>${address(d.address)}</section></div>
    <aside class="box"><h2>HM-${esc(ref)}</h2><p>Estimated delivery</p><strong>${eta()}</strong><p>${methods[d.method]}</p><em>${d.method === "cod" ? "Pay on Delivery" : "Payment confirmed"}</em>
    <div class="sum total"><strong>Total</strong><b>${fmt(d.total)}</b></div>${button(tracking ? "Order confirmation" : "Track order")}<a class="more" href="?page=hub">My orders</a><a class="more" href="?page=home#catalog">Continue shopping</a></aside></div>`;
@@ -2989,25 +2779,27 @@ function startCheckout(items, origin) {
     }
     find("#forward").onclick = () => go(tracking ? 4 : 5);
     invoiceButton(area.querySelector("aside"), d.id);
-    if (tracking && !config.live) showRoute(find(".journey"), d);
-    if (config.live) {
-      if (tracking) {
-        const box = find(".journey");
-        box.textContent = "Checking shipment…";
-        api("status", { id: d.id })
-          .then((o) => showRoute(box, o))
-          .catch((e) => (box.textContent = e.message));
-      }
-      find("#advance")?.remove();
-      for (const el of area.querySelectorAll("p"))
-        if (el.textContent.startsWith("This demo order"))
-          el.textContent = "Contact support for dispatch updates.";
-    } else if (tracking)
-      find("#advance").onclick = () => {
-        d.stage = (d.stage + 1) % 5;
-        persist();
-        complete(area);
-      };
+    const box = area.querySelector(".journey");
+    if (box) box.textContent = "Checking shipment…";
+    api("status", { id: d.id })
+      .then((o) => {
+        if (box) showRoute(box, o);
+        area.querySelector("h1").textContent =
+          o.fulfilment === "Cancelled"
+            ? "Order cancelled"
+            : tracking
+              ? "Your delivery"
+              : "Order confirmed";
+        area.querySelector("aside em").textContent =
+          o.fulfilment === "Cancelled"
+            ? "Cancelled"
+            : o.state === "paid"
+              ? "Collected"
+              : "Pending collection";
+      })
+      .catch((e) => {
+        area.querySelector("h1").textContent = e.message;
+      });
   }
   addEventListener("popstate", () => {
     if (busy) {

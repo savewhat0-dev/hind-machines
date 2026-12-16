@@ -4,33 +4,12 @@ const fs = require("node:fs"),
 const dir = fs.mkdtempSync(
   require("node:path").join(require("node:os").tmpdir(), "hm-test-"),
 );
-test("preview rejects missing and short owner settings without printing secrets", async t => {
-  const original = { ...process.env };
-  const logs = [];
-  t.mock.method(console, "warn", (...args) => logs.push(args.join(" ")));
-  try {
-    for (const password of ["", "short-example"]) {
-      Object.assign(process.env, { RENDER: "true", ADMIN_USER: "example-owner", ADMIN_PASSWORD: password });
-      const shop = require("./commerce.cjs")({
-        preview: true, get: () => undefined, set: () => {},
-        check: (ok, msg) => assert(ok, msg),
-      });
-      await assert.rejects(shop.login({}, {}, {name:"example-owner", password}), /setup is incomplete/);
-    }
-    assert.match(logs.join(" "), /ADMIN_PASSWORD missing/);
-    assert.match(logs.join(" "), /16–255/);
-    assert.doesNotMatch(logs.join(" "), /short-example|example-owner/);
-  } finally {
-    for (const key of ["RENDER", "ADMIN_USER", "ADMIN_PASSWORD"]) {
-      if (original[key] === undefined) delete process.env[key];
-      else process.env[key] = original[key];
-    }
-  }
-});
+const password = crypto.randomUUID(),
+  mfa = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const port = 32000 + Math.floor(Math.random() * 9000),
   origin = "http://localhost:" + port;
-const staff = "staff:test",
-  viewer = "viewer:test";
+const staff = "",
+  viewer = "";
 test("store and staff integration", async (t) => {
   const child = require("child_process").fork(__dirname + "/server.cjs", [], {
     silent: true,
@@ -39,9 +18,8 @@ test("store and staff integration", async (t) => {
       PORT: port,
       DATA_DIR: dir,
       ADMIN_USER: "staff",
-      ADMIN_PASSWORD: "test",
-      VIEWER_USER: "viewer",
-      VIEWER_PASSWORD: "test",
+      ADMIN_PASSWORD: password,
+      ADMIN_TOTP_SECRET: mfa,
     },
   });
   t.after(() => child.kill());
@@ -79,8 +57,18 @@ test("store and staff integration", async (t) => {
       key = crypto.randomUUID(),
     ) => req("/admin/change", { type, action, data, id, key }, staff, status);
   await req("/admin/data", undefined, "", 401);
-  await req("/admin/change", {}, viewer, 403);
-  await req("/admin/upload", {}, viewer, 403);
+  await req("/admin", undefined, "", 302);
+  const login = {
+    name: " Staff ",
+    password,
+    code: require("./access.cjs").otp(mfa, Math.floor(Date.now() / 30000)),
+  };
+  await req("/admin/sign-in", { ...login, password: "bad" }, "", 400);
+  await req("/admin/sign-in", login);
+  await req("/admin/sign-in", login, "", 400);
+  assert(!(await req("/")).includes("Staff sign"));
+  assert.equal((await req("/session", {})).staff, undefined);
+  await req("/send", {}, "", 400);
   await req("/admin/upload", {}, staff, 400);
   let s = await db();
   assert.equal(s.products.length, 246);
@@ -149,6 +137,12 @@ test("store and staff integration", async (t) => {
     400,
   );
   assert.equal((await stock()).Depot, 5);
+  await change("inventory", "Adjust", {
+    sku,
+    site: "Main",
+    delta: 2,
+    reason: "Initial",
+  });
   await change("drafts", "Save", { sku, quantity: 1, name: "Buyer" });
   const draft = (await db()).drafts[0].id;
   await change("drafts", "Convert", {}, draft);
@@ -158,120 +152,97 @@ test("store and staff integration", async (t) => {
     cid = (await db()).cards[0].id;
   await change("cards", "Redeem", { amount: 300, code: card.code }, cid);
   assert.equal((await db()).cards[0].balance, 200);
-  const u = { email: "example@example.org", phone: "9876543210" };
-  const { code } = await req("/send", u);
-  await req("/verify", { ...u, code: "wrong" }, "", 400);
-  await req("/verify", { ...u, code });
-  const payload = {
-    id: "ABCDEF12",
-    address: {
-      name: "User",
-      street: "A",
-      house: "1",
-      city: "Test",
-      state: "State",
-      area: "area",
-      pin: "110001",
-      phone: u.phone,
-    },
-    lines: [{ id: 1, q: 1 }],
-    method: "upi",
-    prices: [p.price],
-    amount: p.price,
-  };
-  const pay = (data) => req("/pay", { ...payload, ...data });
-  assert.equal((await pay({ amount: 1 })).state, "changed");
-  assert.equal((await pay({ result: "Failed" })).state, "failed");
-  const before = (await stock()).Main;
-  for (let i = 0; i < 2; i++)
-    assert.equal((await pay({ result: "Success" })).state, "paid");
-  assert.equal((await stock()).Main, before - 1);
-  await req("/profile", {
-    email: u.email,
-    update: { field: "cart", data: { 1: 2 } },
-  });
-  const remote = await req("/profile", { email: u.email });
-  assert.equal(remote.cart[1], 2);
-  assert.equal(remote.orders[0].id, payload.id);
-  assert.equal((await req("/receipt", { id: payload.id })).total, p.price);
-  await change("orders", "Refund", {}, payload.id);
-  await change("orders", "Cancel", {}, payload.id);
-  assert.equal((await stock()).Main, before);
-  await req("/google", { credential: "invalid" }, "", 400);
-});
 
-test("hosted preview, staff login and access revocation", async (t) => {
-  const port = 42000 + Math.floor(Math.random() * 1200),
-    base = "http://127.0.0.1:" + port;
-  const child = require("node:child_process").fork(
-    __dirname + "/server.cjs",
-    [],
-    {
-      silent: true,
-      env: {
-        PATH: process.env.PATH,
-        RENDER: "true",
-        PORT: port,
-        PUBLIC_ORIGIN: base,
-        ADMIN_USER: "testowner",
-        ADMIN_PASSWORD: "temporary-test-pass-01",
-        DATA_DIR: dir,
-      },
-    },
-  );
-  t.after(() => child.kill());
-  await new Promise((ok, no) => {
-    child.stdout.once("data", ok);
-    child.once("exit", () => no(Error("Preview did not boot")));
-  });
-  let cookie = "";
-  async function call(path, data, status = 200) {
-    const r = await fetch(base + "/" + path, {
-      method: data ? "POST" : "GET",
-      redirect: "manual",
-      headers: { origin: base, cookie, "Content-Type": "application/json" },
-      body: data ? JSON.stringify(data) : undefined,
-    });
-    assert.equal(r.status, status, path);
-    cookie = r.headers.get("set-cookie")?.split(";")[0] || cookie;
-    return r.json();
-  }
-  assert((await call("session", {})).preview);
-  await call("send", {}, 400);
-  await call("pay", {}, 400);
-  await call("admin/data", null, 401);
-  await call("staff-login", {
-    name: "testowner",
-    password: "incorrect",
-  }, 400);
-  await call("staff-login", {
-    name: " TestOwner ",
-    password: "temporary-test-pass-01",
-  });
-  assert((await call("session", {})).staff);
-  const owner = cookie;
-  assert((await call("admin/data")).owner);
-  await call("admin/change", {
+  const invite = crypto.randomUUID() + crypto.randomUUID();
+  const staffInvite = {
+    type: "staff",
+    action: "Invite",
+    role: "Customer Support",
+    name: "Support",
+    email: "support@example.org",
+    invite: require("node:crypto")
+      .createHash("sha256")
+      .update(invite)
+      .digest("hex"),
+  };
+  await req("/admin/change", staffInvite);
+  const accept = {
+    invite,
+    name: "Support",
+    password: crypto.randomUUID(),
+    mfa,
+    code: require("./access.cjs").otp(mfa, Math.floor(Date.now() / 30000)),
+  };
+  await req("/admin/accept", accept);
+  await req("/admin/accept", accept, "", 400);
+  assert(!JSON.stringify(await db()).includes(mfa));
+  const adminCookie = cookie;
+  await req("/event", { kind: "visit", screen: "Product", consent: true });
+  const anonCookie = cookie;
+  cookie = adminCookie;
+  const visitors = await req("/admin/live");
+  assert.equal(visitors.sessions.length, 1);
+  assert.equal(visitors.sessions[0].screen, "Product");
+  assert.equal(visitors.sessions[0].sid, undefined);
+  cookie = anonCookie;
+  await req("/event", { kind: "forget" });
+  cookie = adminCookie;
+  assert.equal((await req("/admin/live")).sessions.length, 0);
+  const original = cookie,
+    other = crypto.randomUUID(),
+    secret = mfa.split("").reverse().join("");
+  await req("/admin/change", {
     type: "staff",
     action: "Create",
-    name: "testviewer",
-    role: "Viewer",
-    password: "temporary-test-pass-02",
+    role: "Inventory Manager",
+    password: other,
+    name: "Stock",
+    mfa: secret,
   });
   cookie = "";
-  await call("staff-login", {
-    name: "testviewer",
-    password: "temporary-test-pass-02",
+  await req("/admin/sign-in", {
+    name: "Stock",
+    password: other,
+    code: require("./access.cjs").otp(secret, Math.floor(Date.now() / 30000)),
   });
-  assert(!(await call("admin/data")).writer);
-  await call("admin/change", {}, 403);
-  const viewer = cookie;
-  cookie = owner;
-  await call("admin/change", {
-    type: "staff",
-    name: "testviewer",
-    disabled: true,
+  assert.equal((await db()).orders.length, 0);
+  await req("/admin/change", { type: "orders", action: "Cancel" }, "", 400);
+  const second = cookie;
+  cookie = original;
+  const sessions = (await req("/admin/presence", { active: true })).sessions;
+  assert.equal(sessions.length, 2);
+  await req("/admin/presence", {
+    revoke: sessions.find((a) => a.name === "Stock").id,
   });
-  cookie = viewer;
-  await call("admin/data", null, 401);
+  cookie = second;
+  await req("/admin/data", undefined, "", 401);
+  cookie = original;
+  await req("/admin/logout", { all: true });
+  await req("/admin/data", undefined, "", 401);
+});
+test("geographic lookup and Antarctica", () => {
+  const data = require("./regions.json"),
+    g = require("./geography.js")(data);
+  assert.equal(data.filter(([name]) => name.endsWith(", India")).length, 36);
+  for (const [x, y, expected] of [
+    [77.2, 28.6, "Delhi, India"],
+    [77.58, 34.15, "Ladakh, India"],
+    [0, -85, "Antarctica"],
+    [0, 0, ""],
+    [-100, 40, "United States"],
+    [139.69, 35.7, "Japan"],
+  ])
+    assert.equal(g.at(x, y), expected);
+});
+test("snapshot opens independently and preserves committed data", async () => {
+  const { DatabaseSync } = require("node:sqlite"),
+    db = new DatabaseSync(":memory:");
+  db.exec(
+    "create table records(x text);insert into records values('verified')",
+  );
+  const file = await require("./backup.cjs")(db, dir);
+  db.close();
+  const copy = new DatabaseSync(file, { readOnly: true });
+  assert.equal(copy.prepare("select x from records").get().x, "verified");
+  copy.close();
 });

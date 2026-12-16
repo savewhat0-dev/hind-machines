@@ -10,6 +10,15 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   });
   Object.assign(process.env, {
     PORT: port,
+    COD_ENABLED: "true",
+    SERVICE_PINS: "110001",
+    EMAIL_VERIFY_SID: "email",
+    ADMIN_USER: "owner",
+    ADMIN_PASSWORD: crypto.randomUUID(),
+    ADMIN_TOTP_SECRET: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+    ADMIN_PASSWORD_HASH: "",
+    SHIPPING_URL: "",
+    NOTIFY_URL: "",
     PUBLIC_ORIGIN: origin,
     RENDER: "",
     MODE: "test",
@@ -111,23 +120,95 @@ test("provider contracts with local doubles, no external calls", async (t) => {
       state: "State",
       area: "Area",
       pin: "110001",
+      district: "Central",
+      type: "Home",
+      country: "India",
     },
     lines: [{ id: 1, q: 1 }],
     amount: 8499,
     prices: [8499],
     method: "upi",
   };
-  assert.equal((await api("pay", order)).state, "ready");
-  assert.equal((await api("pay", order)).state, "failed");
-  state = "authorized";
-  assert.equal((await api("status", order)).state, "pending");
-  state = "captured";
+
+  const customer = cookie;
+  await api("admin/sign-in", {
+    name: "owner",
+    password: process.env.ADMIN_PASSWORD,
+    code: require("./access.cjs").otp(
+      process.env.ADMIN_TOTP_SECRET,
+      Math.floor(Date.now() / 30000),
+    ),
+  });
+  const staff = cookie,
+    change = (action, data = {}, status = 200) =>
+      api(
+        "admin/change",
+        {
+          key: crypto.randomUUID(),
+          type: "orders",
+          id: order.id,
+          action,
+          data,
+        },
+        status,
+      );
+  await api("admin/change", {
+    key: crypto.randomUUID(),
+    type: "inventory",
+    data: { sku: "HM-1", site: "Main", delta: 2, reason: "QA" },
+  });
+  cookie = customer;
+  await api("pay", order, 400);
+  order.method = "cod";
+  await api(
+    "validate",
+    { ...order, address: { ...order.address, pin: "110002" } },
+    400,
+  );
+  assert.equal((await api("pay", { ...order, amount: 1 })).state, "changed");
   for (let i = 0; i < 2; i++)
-    await api("webhook", {
-      payload: { payment: { entity: { order_id: "order_mock" } } },
-    });
+    assert.equal((await api("pay", order)).state, "cod");
+  assert.equal((await api("receipt", order)).total, 8499);
+  const post = {
+    item: 1,
+    post: { stars: 5, author: "Shopper", body: "Test", photos: [] },
+  };
+  await api("reviews", post, 400);
+  await api("pay", { ...order, id: "FAABCDEF" });
+  await api("pay", { ...order, id: "BEABCDEF" }, 400);
+  await api("cancel", { id: "FAABCDEF" });
+  await api("cancel", { id: "FAABCDEF" }, 400);
+  await api("profile", {
+    email: user.email,
+    update: { field: "cart", data: { 1: 1 } },
+  });
+  assert.equal((await api("profile", { email: user.email })).cart[1], 1);
+  cookie = staff;
+  await change("Collect COD", { reference: "123" }, 400);
+  await change("Dispatch", { tracking: "QA-123" });
+  await change("Deliver");
+  cookie = customer;
+  assert.equal((await api("status", order)).state, "cod");
+  await api("reviews", post);
+  assert.equal((await api("reviews", { item: 1 }))[0].mine, 1);
+  await api("reviews", { item: 1, remove: true });
+  cookie = staff;
+  await change("Collect COD", { reference: "123" });
+  await change("Settle COD", { reference: "456" });
+  await change("Settle COD", { reference: "456" }, 400);
+  cookie = customer;
   assert.equal((await api("status", order)).state, "paid");
-  assert.equal(requests, 1);
+  assert.equal(requests, 0);
+  cookie = staff;
+  await change("Return", { reason: "QA" });
+  await change("Receive return");
+  await change("Receive return", {}, 400);
+  cookie = customer;
   await api("logout", {});
   await api("status", order, 400);
+  const mail = { email: "email@example.org", channel: "email" };
+  assert.equal((await api("send", mail)).code, undefined);
+  await api("verify", { ...mail, code: "000000" }, 400);
+  await api("verify", { ...mail, code: "123456" });
+  assert.equal((await api("session", {})).user.email, mail.email);
 });

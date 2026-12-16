@@ -1,11 +1,53 @@
 (() => {
+  let consent = false;
+  const signals =
+    navigator.doNotTrack === "1" || navigator.globalPrivacyControl;
+  try {
+    consent = !signals && localStorage.getItem("hm-analytics") === "yes";
+  } catch {}
+  const control = document.createElement("button");
+  control.className = "analyticsChoice";
+  control.type = "button";
+  document.querySelector("footer")?.append(control);
+  function describe() {
+    control.textContent = consent
+      ? "Usage analytics · On"
+      : "Usage analytics · Off";
+    control.setAttribute("aria-pressed", consent);
+    control.disabled = !!signals;
+  }
+  describe();
+  control.onclick = () => {
+    if (
+      !consent &&
+      !confirm(
+        "Allow anonymous session analytics, including approximate city when available, to help improve this store?",
+      )
+    )
+      return;
+    consent = !consent;
+    try {
+      localStorage.setItem("hm-analytics", consent ? "yes" : "no");
+    } catch {}
+    describe();
+    send(consent ? "visit" : "forget");
+  };
   const send = (kind) =>
+    (consent || kind === "forget") &&
     fetch("/event", {
       method: "POST",
       keepalive: true,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         kind,
+        consent,
+        screen: params.has("checkout")
+          ? "Checkout"
+          : params.has("item")
+            ? "Product"
+            : params.has("category")
+              ? "Category"
+              : "Shop",
         source: new URLSearchParams(location.search).get("utm_source"),
       }),
     }).catch(() => {});
@@ -226,5 +268,25 @@
     if (Math.abs(dx) > Math.max(45, Math.abs(start.clientY - end.clientY)))
       show(index + Math.sign(dx));
   });
+  if (
+    matchMedia("(hover:hover) and (prefers-reduced-motion:no-preference)")
+      .matches
+  ) {
+    hero.onpointermove = (e) => {
+      const r = hero.getBoundingClientRect();
+      hero.style.setProperty(
+        "--x",
+        ((e.clientX - r.left) / r.width - 0.5) * 7 + "px",
+      );
+      hero.style.setProperty(
+        "--y",
+        ((e.clientY - r.top) / r.height - 0.5) * 5 + "px",
+      );
+    };
+    hero.onpointerleave = () => {
+      hero.style.removeProperty("--x");
+      hero.style.removeProperty("--y");
+    };
+  }
   show(0);
 })();

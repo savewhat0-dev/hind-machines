@@ -19,8 +19,8 @@ window.liveEarth = async function () {
 ${icon("stream", "Streamer mode", "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0")}
 ${icon("mapmode", "Switch to map view", "M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17")}
 ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div>
-<div class="lvstats"></div><div class="lvlegend"><span>Orders</span><span>Visitors right now</span></div>
-<div class="lvzoom">${icon("zin", "Zoom in", "M5 12h14M12 5v14")}${icon("zout", "Zoom out", "M5 12h14")}</div></div>`;
+<div class="lvstats"></div><div class="lvlegend"><span>Browsing</span><span>Cart</span><span>Checkout</span><span>Order</span></div>
+<a class="attribution" target="_blank" rel="noopener" href="https://geodataviewer.com/datasets/boundaries/india-states-boundaries/">Natural Earth · DataMeet via geoBoundaries · CC BY 2.5 IN</a><div class="lvzoom">${icon("zin", "Zoom in", "M5 12h14M12 5v14")}${icon("zout", "Zoom out", "M5 12h14")}</div></div>`;
   const world = el("#world"),
     canvas = el("#earthCanvas"),
     ctx = canvas.getContext("2d"),
@@ -30,8 +30,8 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
   const rad = Math.PI / 180,
     clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
     motion = matchMedia("(prefers-reduced-motion: reduce)");
-  let lng = -9,
-    lat = 9,
+  let lng = 78,
+    lat = 22,
     zoom = 1,
     map = false,
     drag,
@@ -49,6 +49,115 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
     cache = [],
     cities = [],
     last;
+  let geo,
+    hover = "",
+    pauseUntil = 0,
+    velocity = 0,
+    statsNow,
+    selection = "",
+    flight = 0;
+  const tip = document.createElement("div"),
+    region = document.createElement("div");
+  tip.className = "geoTip";
+  region.className = "regionInfo";
+  region.hidden = tip.hidden = true;
+  world.append(tip, region);
+  const reset = document.createElement("button");
+  reset.title = "Reset view";
+  reset.setAttribute("aria-label", reset.title);
+  reset.innerHTML = svg("M4 11a8 8 0 1 1 2 7M4 4v7h7");
+  el(".lvzoom").append(reset);
+  reset.onclick = () => {
+    selection = "";
+    region.hidden = true;
+    map = false;
+    pin = null;
+    focusAt(78, 22, 1);
+  };
+  function focusAt(x, y, z) {
+    const id = ++flight,
+      start = performance.now(),
+      dx = ((x - lng + 540) % 360) - 180,
+      dy = y - lat,
+      dz = z - zoom,
+      x0 = lng,
+      y0 = lat,
+      z0 = zoom;
+    pauseUntil = start + 4000;
+    velocity = 0;
+    function move(t) {
+      if (id !== flight || !world.isConnected) return;
+      const k = motion.matches
+        ? 1
+        : 1 - (1 - Math.min(1, (t - start) / 640)) ** 3;
+      lng = ((x0 + k * dx + 540) % 360) - 180;
+      lat = y0 + k * dy;
+      zoom = z0 + k * dz;
+      draw();
+      if (k < 1) requestAnimationFrame(move);
+    }
+    move(start);
+  }
+  function point(e) {
+    const rect = canvas.getBoundingClientRect(),
+      x = e.clientX - rect.left,
+      y = e.clientY - rect.top,
+      u = (x - cx) / R,
+      v = (cy - y) / R;
+    if (!map && u * u + v * v > 1) return;
+    const z = Math.sqrt(Math.max(0, 1 - u * u - v * v)),
+      sb = Math.sin(lat * rad),
+      cb = Math.cos(lat * rad);
+    const a = lng + (map ? u : Math.atan2(u, z * cb - v * sb)) / rad,
+      b = map ? lat + v / rad : Math.asin(clamp(v * cb + z * sb, -1, 1)) / rad;
+    return {
+      x,
+      y,
+      a: ((a + 900) % 360) - 180,
+      b,
+      name: geo?.at(((a + 900) % 360) - 180, b),
+    };
+  }
+  function details() {
+    if (!statsNow || !selection) return;
+    const { active, today, sales } = statsNow;
+    function match(s) {
+      if (s.state && selection.endsWith(", India"))
+        return (s.state + ", India").toLowerCase() === selection.toLowerCase();
+      const c = cities.find((c) => c[0].toLowerCase() === s.city);
+      return c && geo.at(c[2], c[3]) === selection;
+    }
+    const orders = sales.filter(match),
+      total = sum(orders, (x) => x.total);
+    region.replaceChildren();
+    region.hidden = false;
+    const close = document.createElement("button");
+    close.textContent = "Close";
+    close.onclick = () => {
+      selection = "";
+      region.hidden = true;
+      draw();
+    };
+    for (const str of [
+      selection,
+      "Today · " +
+        today.filter(match).length +
+        " sessions · " +
+        active.filter(match).length +
+        " active",
+      orders.length + " orders · " + money(total),
+      "Average " + money(orders.length ? total / orders.length : 0),
+      orders.filter((o) => o.cod).length +
+        " COD · " +
+        orders.filter((o) => o.pending).length +
+        " pending delivery",
+    ]) {
+      const line = document.createElement("div");
+      line.textContent = str;
+      region.append(line);
+    }
+    region.append(close);
+  }
   const observer = new ResizeObserver(size);
   function size() {
     w = canvas.clientWidth;
@@ -66,10 +175,10 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
       (map
         ? Math.min(w / 6.3, h / 3.2)
         : mobile
-          ? Math.min(w * 0.61, h * 0.27)
-          : Math.min(w * 0.49, h * 0.69)) * zoom;
+          ? Math.min(w * 0.48, h * 0.225)
+          : Math.min(w * 0.323, h * 0.433)) * zoom;
     cx = w * (mobile ? 0.5 : 0.67);
-    cy = h * (mobile ? 0.295 : 0.45);
+    cy = h * (mobile ? 0.285 : 0.485);
     ctx.clearRect(0, 0, w, h);
     const gradient = (a, b) => {
       const g = ctx.createLinearGradient(0, cy - R, 0, cy + R);
@@ -98,7 +207,7 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
       sb = Math.sin(B),
       cb = Math.cos(B);
     const radius = R * rad * 0.487;
-    ctx.fillStyle = gradient("#54ceba", "#70aaf1");
+    ctx.fillStyle = gradient("#6fbdb9", "#6999d1");
     ctx.beginPath();
     for (const [lon, phi, s, c, a, b] of cache) {
       const u = a * cl - b * sl,
@@ -123,6 +232,7 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
       ctx.closePath();
     }
     ctx.fill();
+    geo?.draw(ctx, R, cx, cy, lng, lat, map, hover || selection);
     for (const [lon, phi, color] of pin ? [...markers, pin] : markers) {
       const a = lon * rad - L,
         b = phi * rad;
@@ -139,6 +249,14 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
           R * (map ? b - B : Math.sin(b) * cb - Math.cos(b) * Math.cos(a) * sb);
       ctx.fillStyle = color;
       ctx.beginPath();
+      if (!motion.matches) {
+        const phase = (performance.now() % 1900) / 1900;
+        ctx.globalAlpha = 0.28 * (1 - phase);
+        ctx.arc(x, y, 6 + 15 * phase, 0, 7);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+      }
       ctx.arc(x, y, 6, 0, 7);
       ctx.fill();
       ctx.strokeStyle = "white";
@@ -154,11 +272,23 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
       !motion.matches &&
       !document.hidden &&
       !drag &&
-      t - previous >= 40
+      t - previous >= 15
     ) {
-      lng = ((lng + Math.min(t - previous, 80) * 0.0015 + 540) % 360) - 180;
+      const dt = Math.min(t - previous, 50);
+      velocity *= Math.exp(-dt / 220);
+      if (t >= pauseUntil || Math.abs(velocity) > 0.002) {
+        lng =
+          ((lng +
+            velocity +
+            (t < pauseUntil
+              ? 0
+              : dt * 0.0015 * Math.min(1, (t - pauseUntil) / 800)) +
+            540) %
+            360) -
+          180;
+        draw();
+      }
       previous = t;
-      draw();
     }
     if (playing && !motion.matches && world.isConnected)
       frame = requestAnimationFrame(loop);
@@ -176,7 +306,8 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
   };
   observer.observe(canvas);
   function scale(n) {
-    zoom = clamp(zoom * n, 0.42, 5);
+    pauseUntil = performance.now() + 2500;
+    zoom = clamp(zoom * n, 0.42, 16);
     draw();
   }
   el("#zin").onclick = () => scale(1.22);
@@ -185,17 +316,87 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
     e.preventDefault();
     scale(Math.exp(-e.deltaY * 0.001));
   };
+  const touches = new Map();
+  let distance = 0,
+    moved = false;
+  const spread = () => {
+    const [a, b] = [...touches.values()];
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  };
   canvas.onpointerdown = (e) => {
-    stop();
+    flight++;
+    velocity = 0;
+    tip.hidden = true;
+    hover = "";
+    touches.set(e.pointerId, e);
+    moved = touches.size > 1;
+    if (moved) distance = spread();
     drag = [e.clientX, e.clientY, lng, lat];
     canvas.setPointerCapture(e.pointerId);
   };
-  canvas.onlostpointercapture = () => (drag = null);
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    touches.delete(e.pointerId);
+    if (!touches.size) drag = null;
+  };
+  canvas.onpointerup = (e) => {
+    touches.delete(e.pointerId);
+    if (!touches.size) {
+      drag = null;
+      pauseUntil = performance.now() + 2500;
+      if (!moved) {
+        const p = point(e);
+        if (p?.name) {
+          selection = p.name;
+          details();
+          focusAt(p.a, p.b, Math.max(zoom, 2.35));
+        }
+      }
+    } else {
+      const [a] = touches.values();
+      drag = [a.clientX, a.clientY, lng, lat];
+    }
+  };
+  canvas.ondblclick = (e) => {
+    const p = point(e);
+    if (p) focusAt(p.a, p.b, Math.min(16, zoom * 1.6));
+  };
+  canvas.onpointerleave = () => {
+    tip.hidden = true;
+    hover = "";
+    draw();
+  };
   canvas.onpointermove = (e) => {
-    if (!drag) return;
+    if (!drag) {
+      const p = point(e);
+      pauseUntil = performance.now() + 1600;
+      tip.hidden = !p?.name;
+      if (p?.name) {
+        tip.textContent = p.name;
+        tip.style.left = clamp(p.x + 14, 4, w - tip.offsetWidth - 6) + "px";
+        tip.style.top = clamp(p.y + 12, 4, h - tip.offsetHeight - 6) + "px";
+      }
+      if (hover !== (p?.name || "")) {
+        hover = p?.name || "";
+        draw();
+      }
+      return;
+    }
+    touches.set(e.pointerId, e);
+    if (touches.size > 1) {
+      const n = spread();
+      if (n && distance) scale(n / distance);
+      distance = n;
+      return;
+    }
+    if (Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 4) return;
+    moved = true;
+    const before = lng;
     lng =
       ((((drag[2] - (e.clientX - drag[0]) / R / rad) % 360) + 540) % 360) - 180;
-    lat = clamp(drag[3] + (e.clientY - drag[1]) / R / rad, -85, 85);
+    velocity = motion.matches
+      ? 0
+      : clamp((((lng - before + 540) % 360) - 180) * 0.45, -2, 2);
+    lat = clamp(drag[3] + (e.clientY - drag[1]) / R / rad, -89, 89);
     draw();
   };
   canvas.onkeydown = (e) => {
@@ -294,6 +495,8 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
     const active = sessions.filter((s) => s.seen >= now - 300000),
       today = sessions.filter((s) => s.started >= day),
       recent = sales.filter((s) => s.at >= now - 600000);
+    statsNow = { active, today, sales };
+    details();
     const total = sum(sales, (s) => s.total),
       bins = (arr, key, f = () => 1) =>
         Array.from({ length: 24 }, (_, i) =>
@@ -341,6 +544,18 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
       ) +
       metric("Sessions", today.length, bins(today, "started")) +
       metric("Orders", sales.length, bins(sales, "at")) +
+      metric(
+        "Session conversion",
+        today.length
+          ? (
+              (100 * today.filter((s) => s.ordered).length) /
+              today.length
+            ).toFixed(1) + "%"
+          : "—",
+      ) +
+      card("Browsing now", list(group(active, (s) => s.screen))) +
+      card("Traffic sources", list(group(today, (s) => s.source))) +
+      card("Devices", list(group(today, (s) => s.device))) +
       card(
         "Customer behavior",
         '<div class="lvgrid">' +
@@ -397,8 +612,10 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
     }
     markers = [];
     for (const [arr, color] of [
-      [active, "#00aef5"],
-      [recent, "#9762fa"],
+      [active.filter((s) => !s.cart && !s.checkout), "#1675d9"],
+      [active.filter((s) => s.cart && !s.checkout), "#e98b0b"],
+      [active.filter((s) => s.checkout), "#7849bb"],
+      [recent, "#098354"],
     ]) {
       for (const [name] of group(arr, (x) => x.city)) {
         const c = cities.find((c) => c[0].toLowerCase() === name);
@@ -413,7 +630,8 @@ ${icon("full", "Full screen", "M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6")}</div></div
   window.refreshEarth = async () => {
     try {
       if (!loaded) {
-        const g = await get("earth");
+        const [g, regions] = await Promise.all([get("earth"), get("regions")]);
+        geo = regionIndex(regions);
         cities = g.cities;
         for (let i = 0; i < g.land.length; i += 2) {
           const a = (g.land[i] * rad) / 100,

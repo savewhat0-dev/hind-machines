@@ -391,7 +391,7 @@ body:not(.in-flow) :is(button, .primary, .header-action):active {
 #member .member-content {
   padding-bottom: 20px;
 }
-#member-links .staffChoice,
+
 #member-links .orRule {
   width: 100%;
   text-decoration: none;
@@ -399,8 +399,7 @@ body:not(.in-flow) :is(button, .primary, .header-action):active {
   font-size: 13px;
   padding: 5px 0;
 }
-.orRule,
-.staffChoice .orRule {
+.orRule {
   display: flex;
   gap: 14px;
   align-items: center;
@@ -415,41 +414,6 @@ body:not(.in-flow) :is(button, .primary, .header-action):active {
   background: #e3e3e5;
   flex: 1;
 }
-.staffChoice summary,
-.staffChoice a {
-  display: block;
-  list-style: none;
-  cursor: pointer;
-  padding: 10px;
-  text-align: center;
-  color: #3b4048;
-  font-size: 13px;
-}
-.staffChoice summary:after {
-  content: "⌄";
-  margin-left: 8px;
-}
-.staffChoice details[open] summary:after {
-  content: "⌃";
-}
-.staffChoice form {
-  display: grid;
-  gap: 10px;
-  background: #f5f6f8;
-  padding: 15px;
-  border: 1px solid #e9ebef;
-  border-radius: 16px;
-}
-.staffChoice input {
-  margin-top: 5px;
-  display: block;
-  width: 100%;
-  background: white;
-  border: 1px solid #dedfe3;
-  padding: 11px;
-  border-radius: 10px;
-}
-.staffChoice button,
 .invoiceBtn,
 .accountOrder,
 .exitPanel {
@@ -461,10 +425,7 @@ body:not(.in-flow) :is(button, .primary, .header-action):active {
   font-weight: 650;
   cursor: pointer;
 }
-.staffChoice [role="alert"] {
-  color: #b80012;
-  margin: 0;
-}
+
 .invoiceBtn,
 .accountOrder {
   margin-top: 10px;
@@ -591,15 +552,6 @@ body:not(.in-flow) :is(button, .primary, .header-action):active {
   font-size: 13px;
   margin-top: 15px;
 }
-.hosted-preview .utility:before {
-  content: "Preview · Orders and payments disabled";
-  display: block;
-  text-align: center;
-  padding: 5px;
-  color: white;
-  background: #963020;
-  font-size: 12px;
-}
 @media (prefers-reduced-motion: reduce) {
   .van {
     animation: none;
@@ -626,13 +578,6 @@ body:not(.in-flow) :is(button, .primary, .header-action):active {
 #member-links .google-option {
   padding: 3px 0;
 }
-#member-links .staffChoice {
-  padding-bottom: 0;
-}
-#member .staffChoice details[open] {
-  margin-bottom: 12px;
-}
-
 .routeScene {
   width: 100%;
   position: relative;

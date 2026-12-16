@@ -5,41 +5,49 @@ const http = require("node:http"),
 process.chdir(__dirname);
 const E = process.env,
   port = +(E.PORT || 3187),
-  origin =
+  origin = new URL(
     E.PUBLIC_ORIGIN || E.RENDER_EXTERNAL_URL || "http://localhost:" + port,
-  live = E.MODE === "production",
-  preview = !!E.RENDER && !live,
-  sms = !!E.TWILIO_VERIFY_SID,
-  gateway = !!E.RAZORPAY_KEY_ID;
-
-if (
-  live &&
-  (!E.ADMIN_USER ||
-    !E.ADMIN_PASSWORD ||
-    E.ADMIN_PASSWORD.length < 16 ||
-    !sms ||
-    !gateway ||
-    !E.GOOGLE_CLIENT_ID ||
-    !origin.startsWith("https://") ||
-    !E.RAZORPAY_KEY_ID.startsWith("rzp_live_") ||
-    !E.SERVICE_PINS)
-)
-  throw Error("Incomplete production configuration");
-if (!live && !preview && gateway && !E.RAZORPAY_KEY_ID.startsWith("rzp_test_"))
-  throw Error("Use test keys");
-if (
-  !preview &&
-  ((sms && !(E.TWILIO_ACCOUNT_SID && E.TWILIO_AUTH_TOKEN)) ||
-    (gateway && !(E.RAZORPAY_KEY_SECRET && E.RAZORPAY_WEBHOOK_SECRET)))
-)
-  throw Error("Missing provider secrets");
-const html = fs.readFileSync("index.html", "utf8"),
-  db = new DatabaseSync(
-    require("path").join(
-      E.DATA_DIR || ".",
-      live ? "store.db" : preview ? "preview.db" : "test.db",
-    ),
+  ).origin,
+  live = !!E.RENDER || E.MODE === "production",
+  sms = !!(E.TWILIO_VERIFY_SID && E.TWILIO_ACCOUNT_SID && E.TWILIO_AUTH_TOKEN),
+  emailOTP = !!(
+    E.EMAIL_VERIFY_SID &&
+    E.TWILIO_ACCOUNT_SID &&
+    E.TWILIO_AUTH_TOKEN
+  ),
+  gateway = !!(
+    E.RAZORPAY_KEY_ID &&
+    E.RAZORPAY_KEY_SECRET &&
+    E.RAZORPAY_WEBHOOK_SECRET
   );
+if (live && !origin.startsWith("https://"))
+  throw Error("HTTPS origin required");
+const pins = new Set(
+  (E.SERVICE_PINS || "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => /^[1-9]\d{5}$/.test(p)),
+);
+const fee = Number(E.COD_FEE || 0),
+  limit = Number(E.COD_LIMIT || 50000);
+if (
+  !Number.isSafeInteger(fee) ||
+  fee < 0 ||
+  !Number.isSafeInteger(limit) ||
+  limit < 1
+)
+  throw Error("Check COD terms");
+const orderConfig =
+  E.COD_ENABLED === "true" &&
+  pins.size &&
+  (!live || E.DATA_DIR) &&
+  (sms || emailOTP || E.GOOGLE_CLIENT_ID);
+if (E.DATA_DIR) fs.mkdirSync(E.DATA_DIR, { recursive: true });
+const html = fs.readFileSync("index.html", "utf8"),
+  db = new DatabaseSync(require("path").join(E.DATA_DIR || ".", "store.db"));
+db.exec(
+  "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL",
+);
 db.exec(
   "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT); CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,phone TEXT UNIQUE,sub TEXT UNIQUE,name TEXT)",
 );
@@ -58,17 +66,14 @@ async function provider(url, opts) {
   check(r.ok, "Provider unavailable or verification rejected. Retry.");
   return r.json();
 }
-const tw = (path, body) =>
-  provider(
-    "https://verify.twilio.com/v2/Services/" + E.TWILIO_VERIFY_SID + "/" + path,
-    {
-      method: "POST",
-      headers: {
-        Authorization: basic(E.TWILIO_ACCOUNT_SID, E.TWILIO_AUTH_TOKEN),
-      },
-      body: new URLSearchParams(body),
+const tw = (path, body, service = E.TWILIO_VERIFY_SID) =>
+  provider("https://verify.twilio.com/v2/Services/" + service + "/" + path, {
+    method: "POST",
+    headers: {
+      Authorization: basic(E.TWILIO_ACCOUNT_SID, E.TWILIO_AUTH_TOKEN),
     },
-  );
+    body: new URLSearchParams(body),
+  });
 const rz = (path, data) =>
   provider("https://api.razorpay.com/v1/orders" + path, {
     headers: {
@@ -108,19 +113,20 @@ function quote(d) {
   const a = d.address;
   check(
     a &&
-      ["name", "street", "house", "city", "state", "area"].every(
+      ["name", "street", "house", "city", "state", "area", "district"].every(
         (k) => typeof a[k] === "string" && a[k].trim(),
       ) &&
-      /^[6-9]\d{9}$/.test(a.phone),
+      /^[6-9]\d{9}$/.test(a.phone) &&
+      (!a.alternate || /^[6-9]\d{9}$/.test(a.alternate)) &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email) &&
+      a.country === "India" &&
+      ["Home", "Work"].includes(a.type) &&
+      Object.values(a).every(
+        (v) => typeof v === "string" && v.length <= 160 && !/[<>]/.test(v),
+      ),
     "Check delivery address",
   );
-  check(
-    /^[1-9]\d{5}$/.test(a.pin) &&
-      (E.SERVICE_PINS
-        ? E.SERVICE_PINS.split(",").includes(a.pin)
-        : !a.pin.endsWith("000")),
-    "PIN not served",
-  );
+  check(/^[1-9]\d{5}$/.test(a.pin) && pins.has(a.pin), "PIN not served");
   const inv = mis.inventory();
   check(
     d.lines.length &&
@@ -139,17 +145,22 @@ function quote(d) {
       "Stock changed. Review your cart.",
     );
     sum += i.price * q;
-    return { id, q, price: i.price };
+    return { id, q, price: i.price, variant: i.variant || "" };
   });
   const saving = mis.discount(lines, d.coupon, d.id),
-    total = sum + (sum >= 5000 ? 0 : 99) - saving;
-  check(total > 0);
+    total = sum + (sum >= 5000 ? 0 : 99) + fee - saving;
+  check(
+    Number.isSafeInteger(total) && total > 0 && total <= limit,
+    "Cash on delivery unavailable for this amount.",
+  );
   return {
     lines,
     total,
     saving,
     coupon: d.coupon || "",
-    cod: total <= 50000 && !a.pin.endsWith("00"),
+    cod: true,
+    fee,
+    delivery: sum >= 5000 ? 0 : 99,
   };
 }
 async function status(o) {
@@ -190,8 +201,8 @@ const commerce = require("./commerce.cjs")({
   token,
   check,
   live,
-  preview,
 });
+const canOrder = !!orderConfig && commerce.ready;
 const mis = require("./mis.cjs")({
   db,
   sql,
@@ -203,13 +214,39 @@ const mis = require("./mis.cjs")({
   live,
   html,
   commerce,
-  preview,
 });
+let backupTimer;
+if (E.BACKUP_DIR) {
+  let running = false;
+  const runBackup = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await require("./backup.cjs")(db, E.BACKUP_DIR);
+      set("backup:last", Date.now());
+    } catch {
+      console.error("Snapshot failed. Check backup storage.");
+    } finally {
+      running = false;
+    }
+  };
+  backupTimer = setInterval(runBackup, 86400000);
+  backupTimer.unref();
+  if (Date.now() - (get("backup:last") || 0) > 86400000) void runBackup();
+}
 const locks = new Set();
 module.exports = http
   .createServer(async (req, res) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "same-origin");
+    res.setHeader("X-Frame-Options", "DENY");
+    if (live) res.setHeader("Strict-Transport-Security", "max-age=31536000");
     res.setHeader("Cache-Control", "no-store");
     try {
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com",
+      );
       if (await mis.route(req, res)) return;
     } catch (e) {
       res.writeHead(400, { "Content-Type": "application/json" });
@@ -224,12 +261,11 @@ module.exports = http
       let raw = "";
       for await (const part of req) {
         raw += part;
-        check(raw.length < 50000);
+        check(raw.length < (req.url === "/reviews" ? 1250000 : 50000));
       }
       const b = JSON.parse(raw),
         path = req.url;
       if (path === "/webhook") {
-        check(!preview);
         check(
           gateway &&
             crypto
@@ -253,6 +289,8 @@ module.exports = http
           session?.until > Date.now()
             ? sql("select * from users where id=?").get(session.id)
             : null;
+      if (path === "/reviews")
+        return send(require("./reviews.cjs")({ user, b, sql, check, get }));
       function login(id) {
         const t = token();
         set("s:" + sid, null);
@@ -266,18 +304,18 @@ module.exports = http
         );
         send({ ok: true });
       }
-      if (path === "/staff-login") {
-        await commerce.login(req, res, b);
-        return send({ ok: true });
-      }
-      if (path === "/staff-logout") {
-        commerce.logout(req, res);
-        return send({ ok: true });
-      }
-      if (preview && path !== "/session")
-        throw Error(
-          "Store preview. Customer sign-in and checkout are not enabled yet.",
+      if (path === "/account") {
+        check(
+          user &&
+            typeof b.name === "string" &&
+            b.name.trim() &&
+            b.name.length <= 70 &&
+            !/[<>]/.test(b.name),
         );
+        sql("update users set name=? where id=?").run(b.name.trim(), user.id);
+        return send({ ok: true });
+      }
+      if (path === "/pin") return send({ served: pins.has(b.pin), fee, limit });
       if (path === "/profile") return send(commerce.profile(user, b));
       if (path === "/session")
         return send({
@@ -287,11 +325,11 @@ module.exports = http
             phone: user.phone,
             google: !!user.sub,
           },
-          preview,
-          staff: !!commerce.current(req),
-          client: preview ? null : E.GOOGLE_CLIENT_ID,
-          key: E.RAZORPAY_KEY_ID,
-          live,
+          transit: +E.TRANSIT_DAYS || null,
+          client: E.GOOGLE_CLIENT_ID,
+          emailOTP,
+          ordering: !!canOrder,
+          fee,
           sms,
         });
       if (path === "/logout") {
@@ -310,8 +348,8 @@ module.exports = http
         u = u[0];
         if (u && !u.sub) {
           check(
-            user?.id === u.id && user.phone,
-            "Sign in by SMS first, then link Google from your profile.",
+            user?.id === u.id,
+            "Sign in with your existing method first, then link Google from your profile.",
           );
           sql("update users set sub=? where id=?").run(g.sub, u.id);
         } else if (u) check(u.sub === g.sub);
@@ -326,99 +364,61 @@ module.exports = http
         return login(sql("select id from users where sub=?").get(g.sub).id);
       }
       if (path === "/send" || path === "/verify") {
-        const phone = b.phone,
-          email = String(b.email || "")
-            .trim()
-            .toLowerCase();
-        check(
-          /^[6-9]\d{9}$/.test(phone) &&
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
-          "Check your mobile number and email.",
-        );
-        const k = "otp:" + phone,
-          entry = get(k),
-          now = Date.now(),
-          To = "+91" + phone;
-        if (path === "/send") {
-          const bucket = "sms:" + Math.floor(Date.now() / 60000),
-            count = get(bucket) || 0;
-          check(count < 20, "SMS capacity reached. Retry later.");
-          set(bucket, count + 1);
-          const recent = (entry?.recent || []).filter((t) => now - t < 300000);
-          check(
-            recent.length < 4 && !(now - recent.at(-1) < 30000),
-            "Wait before resending.",
-          );
-          const code = sms ? null : String(crypto.randomInt(100000, 1000000));
-          set(k, {
-            recent: [...recent, now],
-            email,
-            code,
-            until: now + 120000,
-            tries: 0,
-          });
-          if (sms) await tw("Verifications", { To, Channel: "sms" });
-          return send({ code });
-        }
-        check(
-          entry?.email === email && entry.until > now && entry.tries < 5,
-          "OTP expired or attempt limit reached. Resend OTP.",
-        );
-        entry.tries++;
-        set(k, entry);
-        check(
-          /^\d{6}$/.test(b.code) &&
-            (sms
-              ? (await tw("VerificationCheck", { To, Code: b.code })).status ===
-                "approved"
-              : b.code === entry.code),
-          "Incorrect OTP.",
-        );
-        check(get(k).until === entry.until);
-        set(k, { recent: entry.recent });
-        let users = sql("select * from users where phone=? or email=?").all(
-          phone,
-          email,
-        );
-        check(users.length <= 1, "Account conflict. Use your existing number.");
-        const u = users[0];
-        if (u) {
-          check(
-            u.email === email &&
-              (u.phone === phone || (!u.phone && user?.id === u.id)),
-            "Use your existing login before linking a mobile number.",
-          );
-          sql("update users set phone=? where id=?").run(phone, u.id);
-        } else
-          sql("insert into users(email,phone,name) values(?,?,?)").run(
-            email,
-            phone,
-            String(b.name || "").slice(0, 70),
-          );
-        return login(sql("select id from users where phone=?").get(phone).id);
+        const result = await require("./identity.cjs")({
+          b,
+          path,
+          user,
+          sql,
+          get,
+          set,
+          check,
+          login,
+          tw,
+          sms,
+          emailOTP,
+        });
+        if (result) send(result);
+        return;
       }
-      if (path === "/validate") return send(quote({ ...b, id: undefined }));
-      check(user?.phone, "Sign in and verify your mobile number to continue.");
+      if (path === "/validate") {
+        check(user, "Sign in to continue.");
+        check(canOrder, "Ordering is currently unavailable.");
+        return send(quote({ ...b, id: undefined }));
+      }
+      check(user, "Sign in to continue.");
       const id = b.id;
-      check(/^[A-F0-9]{8,32}$/.test(id));
+      check(typeof id === "string" && /^[A-F0-9]{8,32}$/.test(id));
       let o = get("order:" + id);
       check(
         !o || o.owner === user.id,
         "Use the account that started this order.",
       );
+      if (path === "/cancel") {
+        check(
+          o &&
+            o.method === "cod" &&
+            o.state === "cod" &&
+            !o.automated &&
+            !o.tracking,
+          "Contact support for cancellation.",
+        );
+        mis.cancel(id, user.id);
+        return send({ ok: true });
+      }
       if (path === "/receipt") {
         check(o);
         return send(commerce.receipt(o));
       }
       if (path === "/status") {
         check(o, "Order not found");
-        if (!gateway && o.state === "pending") {
-          o.state = "failed";
-          set("order:" + o.id, o);
-        }
+        if (o.rid) check(gateway, "Payment lookup unavailable.");
         return send(await status(o));
       }
       check(path === "/pay" && !locks.has(id), "Already processing");
+      check(
+        canOrder && b.method === "cod",
+        "Only cash on delivery is available.",
+      );
       locks.add(id);
       try {
         check(!o?.cancelled && !o?.refunded, "Order closed");
@@ -432,62 +432,33 @@ module.exports = http
           );
           return send(await status(o));
         }
-        if (o?.rid) {
-          check(
-            b.method !== "cod" &&
-              JSON.stringify(b.address) === JSON.stringify(o.address) &&
-              b.amount === o.total &&
-              JSON.stringify(b.lines) ===
-                JSON.stringify(o.lines.map(({ id, q }) => ({ id, q }))),
-            "Pending order changed. Check the original payment first.",
-          );
-          return send(await status(o));
-        }
+        check(!o, "Use a new checkout.");
         const q = quote(b);
         if (
           q.total !== b.amount ||
-          q.lines.some((l, i) => l.price !== b.prices[i])
+          q.lines.some(
+            (l, i) =>
+              l.price !== b.prices?.[i] ||
+              l.variant !== (b.variants?.[i] || ""),
+          )
         )
           return send({ ...q, state: "changed" });
-        check(
-          ["upi", "bank", "card", "cod"].includes(b.method) &&
-            (b.method !== "cod" || q.cod),
-          "Payment method unavailable",
-        );
-        const signature = JSON.stringify([q, b.address, b.method === "cod"]);
 
         o = {
           id,
           created: Date.now(),
           owner: user.id,
-          signature,
+
           address: b.address,
           method: b.method,
           ...q,
           state: "ready",
         };
-        if (b.method === "cod") o.state = "cod";
-        else if (!gateway)
-          o.state =
-            {
-              Success: "paid",
-              Failed: "failed",
-              Cancelled: "cancelled",
-              Pending: "pending",
-            }[String(b.result)] || "failed";
-        else {
-          const order = await rz("", {
-            amount: q.total * 100,
-            currency: "INR",
-            receipt: id,
-          });
-          check(/^order_[a-zA-Z0-9]+$/.test(order.id));
-          o.rid = order.id;
-          mis.commit(o);
-          set("rz:" + order.id, id);
-          return send({ state: o.state, rid: o.rid, total: o.total });
-        }
-        mis.commit(o);
+        o.state = "cod";
+        mis.commit(
+          o,
+          req.headers.cookie?.match(/(?:^|; *)hm_visit=([0-9a-f]{48})/)?.[1],
+        );
         return send({ state: o.state, rid: o.rid, total: o.total });
       } finally {
         locks.delete(id);
@@ -498,5 +469,9 @@ module.exports = http
         error: e.message.includes("SQL") ? "Unable to save." : e.message,
       });
     }
+  })
+  .once("close", () => {
+    clearInterval(backupTimer);
+    db.close();
   })
   .listen(port, E.RENDER ? "0.0.0.0" : "127.0.0.1", () => console.log(origin));

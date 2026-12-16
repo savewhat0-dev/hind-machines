@@ -6,18 +6,36 @@ const el = (s) => document.querySelector(s),
       .replaceAll('"', "&quot;"),
   money = (n) =>
     "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 }),
-  date = (t) => new Date(t).toISOString().slice(0, 10);
+  date = (t) =>
+    new Date(t).toLocaleDateString("sv-SE", {
+      timeZone: db?.timezone || "Asia/Kolkata",
+    });
+window.invoiceEndpoint = "/admin/invoice";
 const groups = {
-  Orders: "orders drafts",
-  Products: "products hidden collections inventory purchases transfers cards",
-  Customers: "customers segments",
-  Growth: "campaigns discounts",
-  Analytics: "dashboard reports live",
-  "Online store": "pages slides",
-  Settings: "preferences staff history",
+  Overview: "live notifications dashboard",
+  Sales: "orders drafts cod returns exchanges refunds",
+  Catalogue:
+    "products categories hidden collections inventory variants purchases transfers cards",
+  Customers: "customers segments support",
+  Business: "reports finance expenses profit taxes",
+  Marketing: "campaigns discounts slides pages",
+  Logistics: "shipments deliveries couriers exceptions rto pins",
+  Administration: "staff sessions history integrations preferences",
 };
 const names = {
   overview: "Home",
+  returns: "Returns",
+  rto: "Return to origin",
+  profit: "Profit and loss",
+  taxes: "Tax reports",
+  exceptions: "Delivery exceptions",
+  support: "Customer support",
+  cod: "COD management",
+  finance: "Financial overview",
+  deliveries: "Delivery tracking",
+  pins: "Serviceable PIN codes",
+  sessions: "Active sessions",
+  dashboard: "Business overview",
   sku: "SKU",
   delta: "Adjustment",
   site: "Location",
@@ -87,10 +105,10 @@ async function load() {
         "X-Admin-Open": db ? "0" : "1",
       },
     });
-    if (!res.ok) throw Error("Sign in with staff credentials.");
+    if (res.status === 401) return location.replace("/admin/login");
+    if (!res.ok) throw Error("Could not load operations.");
     db = await res.json();
-    el("#actor").textContent =
-      db.actor + (db.writer ? "" : " • Viewer") + (db.live ? "" : " • Sandbox");
+    el("#actor").textContent = db.actor + " · " + db.role;
     db.inventory = db.products.flatMap((p) =>
       Object.entries(p.stockBySite).map(([site, stock]) => ({
         sku: p.sku,
@@ -103,7 +121,17 @@ async function load() {
     db.orders.forEach((o) => {
       o.customer = o.address.name;
       o.date = date(o.created);
-      o.paymentStatus = o.refunded ? "Refunded" : o.state;
+      o.paymentStatus = o.cancelled
+        ? "Cancelled"
+        : o.refunded
+          ? "Refunded"
+          : o.state === "cod"
+            ? "Pending collection"
+            : o.settledAt
+              ? "Settled"
+              : o.collectedAt
+                ? "Collected"
+                : o.state;
     });
     db.customers.forEach((c) => {
       const list = db.orders.filter(
@@ -135,7 +163,8 @@ async function load() {
           (e) => e.kind === "visit" && e.source === r.source,
         ).length),
     );
-    render();
+    prepareWorkspace();
+    navigate();
   } catch (e) {
     el("#out").innerHTML =
       "<article>" +
@@ -148,7 +177,23 @@ function navigate() {
   el("main").scrollTop = 0;
   page = location.hash.slice(1) || "overview";
   if (!el('[data-go="' + CSS.escape(page) + '"]')) page = "overview";
-  type = page === "hidden" ? "products" : page;
+  if (db?.allowedModules && !db.allowedModules.includes(page))
+    page = db.allowedModules[0];
+  type = [
+    "returns",
+    "exchanges",
+    "exceptions",
+    "rto",
+    "cod",
+    "refunds",
+    "shipments",
+    "deliveries",
+    "finance",
+  ].includes(page)
+    ? "orders"
+    : ["hidden", "variants"].includes(page)
+      ? "products"
+      : page;
   filter = "";
   search = localStorage.getItem("filter:" + page) || "";
   filter = localStorage.getItem("facet:" + page) || "";
@@ -168,7 +213,11 @@ setInterval(() => {
   if (page === "live" && !document.hidden) window.refreshEarth?.();
 }, 10000);
 const cols = {
-  staff: "name role access",
+  expenses: "name category incurred amount",
+  couriers: "name contact",
+  support: "name reference status",
+  staff: "name role department email access",
+  variants: "sku name variant price",
   orders: "id date customer paymentStatus fulfilment total",
   drafts: "name sku quantity order",
   products: "name sku brand category price hidden",
@@ -201,9 +250,15 @@ function render() {
   window.stopEarth?.();
   updateHeader();
   el("#head").after(el("#tools"));
-  const analytics = ["dashboard", "reports"].includes(page);
+  el("#tools").hidden = false;
+  if (specialPage()) return;
+  const analytics = ["overview", "dashboard", "reports"].includes(page);
   const add =
     db.writer &&
+    !(
+      ["Marketing Manager", "Order Manager"].includes(db.role) &&
+      type === "products"
+    ) &&
     ((db.fields[type] && type !== "preferences") ||
       page === "inventory" ||
       (page === "staff" && db.owner));
@@ -227,7 +282,13 @@ function render() {
       "afterend",
       '<a href="/" target="_blank" rel="noopener">View store ↗</a>',
     );
-  if (page === "orders")
+  if (
+    page === "orders" &&
+    db.writer &&
+    !["Customer Support", "Delivery Manager", "Finance Manager"].includes(
+      db.role,
+    )
+  )
     el("#head").insertAdjacentHTML(
       "beforeend",
       btn("Create order", 'data-draft="1"', true),
@@ -261,7 +322,7 @@ function render() {
             (o) => o.total,
           )
         : null;
-    top = `<div class="tiles">${tile("Sales", money(total), "reports")}${tile("Orders", list.length, "orders")}${tile("Average order", money(total / (list.length || 1)), "reports")}${tile("Low stock · under 6", low.length, "inventory")}</div>${analytics ? "<p>Previous period sales · " + (prior === null ? "Select both dates" : money(prior)) + " &nbsp; Conversion · unique sessions not configured</p>" : ""}<article class="row">${go("orders", db.orders.filter((o) => o.fulfilment === "Unfulfilled").length + " to fulfil " + arrow)}${go("purchases", db.purchases.filter((p) => p.received < p.quantity).length + (db.purchases.filter((p) => p.received < p.quantity).length === 1 ? " open receipt " : " open receipts ") + arrow)}${low
+    top = `<div class="tiles">${tile("Sales", money(total), "reports")}${tile("Orders", list.length, "orders")}${tile("Average order", money(total / (list.length || 1)), "reports")}${tile("Low stock · under 6", low.length, "inventory")}</div><article class="row">${go("orders", db.orders.filter((o) => o.fulfilment === "Unfulfilled").length + " to fulfil " + arrow)}${go("purchases", db.purchases.filter((p) => p.received < p.quantity).length + (db.purchases.filter((p) => p.received < p.quantity).length === 1 ? " open receipt " : " open receipts ") + arrow)}${low
       .slice(0, 3)
       .map((p) =>
         btn(
@@ -307,6 +368,9 @@ function render() {
       "</p>";
   }
   const filters = {
+    history: "actor",
+    cod: "paymentStatus",
+    deliveries: "fulfilment",
     products: "category",
     hidden: "category",
     orders: "paymentStatus",
@@ -365,7 +429,7 @@ function render() {
   }
   if (page === "overview" || page === "dashboard") {
     const container = el("#out .tiles");
-    const dayEnd = page === "dashboard" && end ? Date.parse(end) : Date.now();
+    const dayEnd = end ? Date.parse(end) : Date.now();
     const buckets = Array.from({ length: 7 }, (_, i) =>
       list.filter((o) => o.date === date(dayEnd - (6 - i) * 86400000)),
     );
@@ -484,6 +548,7 @@ function render() {
           "</article>",
       );
   }
+  enhanceWorkspace(list, total, all);
   function filtered() {
     return rows.filter(
       (r) =>
@@ -633,7 +698,8 @@ function render() {
         render();
       };
     if (db.writer)
-      el("#csv").onclick = () => {
+      el("#csv").onclick = async () => {
+        await postAccess("export", { page });
         const a = document.createElement("a");
         a.download = report + ".csv";
         a.href = URL.createObjectURL(
@@ -770,7 +836,14 @@ function openRow(r, override) {
       "</label>"
     );
   };
-  if (db.writer && (t !== "preferences" || db.owner)) {
+  if (
+    db.writer &&
+    (t !== "preferences" || db.owner) &&
+    !(
+      t === "products" &&
+      ["Marketing Manager", "Order Manager"].includes(db.role)
+    )
+  ) {
     if (
       db.fields[t] &&
       !(r.id && ["purchases", "transfers", "cards"].includes(t)) &&
@@ -818,9 +891,53 @@ function openRow(r, override) {
                 ? ["Tracking", "Deliver"]
                 : []),
           );
-        if (r.state === "paid") commands.push("Refund");
+        if (r.state === "paid" && (!r.reverse || r.receivedAt))
+          commands.push("Refund");
       }
       if (r.fulfilment === "Unfulfilled") commands.push("Cancel");
+      if (
+        !r.refunded &&
+        r.method === "cod" &&
+        !r.reverse &&
+        ["Dispatched", "Delivered"].includes(r.fulfilment)
+      ) {
+        input += field("reason");
+        if (r.fulfilment === "Dispatched") {
+          commands.push(r.exception ? "Resolve" : "Exception");
+          if (r.state === "cod") commands.push("RTO");
+        } else if (r.state === "paid") commands.push("Return", "Exchange");
+      }
+      if (r.reverse && !r.receivedAt)
+        commands.push(
+          r.reverse === "RTO"
+            ? "Receive RTO"
+            : "Receive " + r.reverse.toLowerCase(),
+        );
+      if (db.role === "Customer Support") {
+        commands = [];
+        input = "";
+      }
+      if (db.role === "Delivery Manager")
+        commands = commands.filter((c) =>
+          ["Dispatch", "Tracking", "Deliver"].includes(c),
+        );
+      if (!db.owner)
+        commands = commands.filter((c) => !["Refund", "Collect"].includes(c));
+      if (db.role === "Finance Manager") {
+        commands = [];
+        input = "";
+      }
+      if (
+        (db.owner || db.role === "Finance Manager") &&
+        r.method === "cod" &&
+        (r.fulfilment === "Delivered" || r.collectedAt) &&
+        !r.refunded &&
+        !r.settledAt &&
+        (r.state === "cod" || r.collectedAt)
+      ) {
+        input += field("reference");
+        commands.push(r.collectedAt ? "Settle COD" : "Collect COD");
+      }
     } else if (t === "cards" && !r.disabled) {
       input = field("code") + field("amount");
       commands.push("Redeem", "Deactivate");
@@ -836,16 +953,44 @@ function openRow(r, override) {
     }
   }
   const info = detailsFor;
-  if (t === "staff" && !r.name && db.owner) {
+  if (t === "staff" && db.owner && r.name !== db.actor) {
+    const roles = [
+      "Viewer",
+      "Editor",
+      "Order Manager",
+      "Inventory Manager",
+      "Delivery Manager",
+      "Finance Manager",
+      "Marketing Manager",
+      "Customer Support",
+      "Analyst",
+      "Store Manager",
+      "Administrator",
+    ];
     input =
-      '<label>User ID<input name="staffName" required autocomplete="off"></label><label>Password · 16 characters minimum<input name="password" type="password" required minlength="16" autocomplete="new-password"></label><label>Role<select name="role"><option>Viewer</option><option>Editor</option></select></label>';
-    commands = ["Create"];
+      (r.name ? "" : field("staffName")) +
+      ["fullName", "email", "department", "designation"]
+        .map((k) => field(k, r[k]))
+        .join("") +
+      '<label>Role<select name="role">' +
+      roles
+        .map(
+          (role) =>
+            "<option " +
+            (role === r.role ? "selected" : "") +
+            ">" +
+            role +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>";
+    commands = r.name ? ["Update profile", "Reset access"] : ["Invite"];
+    if (r.name && r.access !== "Invited")
+      input += btn(
+        r.access === "Active" ? "Suspend access" : "Restore access",
+        'id="access"',
+      );
   }
-  if (t === "staff" && r.name && r.name !== db.actor && db.owner)
-    input = btn(
-      r.access === "Active" ? "Suspend access" : "Restore access",
-      'id="access"',
-    );
   if (t === "customers")
     input += r.orders
       .map((id) => btn("Order " + esc(id), 'data-order="' + esc(id) + '"'))
@@ -930,12 +1075,21 @@ function openRow(r, override) {
     if (
       [
         "Refund",
+        "Return",
+        "Exchange",
+        "Receive return",
+        "Receive exchange",
+        "Receive RTO",
+        "RTO",
         "Convert",
         "Cancel",
         "Collect",
+        "Collect COD",
+        "Settle COD",
         "Deliver",
         "Redeem",
         "Deactivate",
+        "Reset access",
       ].includes(action) &&
       !confirm(action + " this record?")
     )
@@ -954,6 +1108,22 @@ function openRow(r, override) {
     pending = true;
     e.target.disabled = true;
     try {
+      const invite =
+        t === "staff" && ["Invite", "Reset access"].includes(action)
+          ? crypto.randomUUID() + crypto.randomUUID()
+          : "";
+      const inviteHash = invite
+        ? Array.from(
+            new Uint8Array(
+              await crypto.subtle.digest(
+                "SHA-256",
+                new TextEncoder().encode(invite),
+              ),
+            ),
+          )
+            .map((x) => x.toString(16).padStart(2, "0"))
+            .join("")
+        : "";
       const res = await fetch("/admin/change", {
         method: "POST",
         headers: {
@@ -964,9 +1134,15 @@ function openRow(r, override) {
           t === "staff"
             ? {
                 type: t,
-                name: data.staffName,
+                name: r.name || data.staffName,
+                invite: inviteHash,
+                fullName: data.fullName,
+                designation: data.designation,
                 role: data.role,
                 password: data.password,
+                mfa: data.mfa,
+                department: data.department,
+                email: data.email,
                 action,
               }
             : { type: t, id: r.id, key, action, data },
@@ -979,6 +1155,17 @@ function openRow(r, override) {
           "Save this gift code now. It will only appear once.\n" + result.code,
         );
       dialog.close();
+      if (invite) {
+        popup(
+          "Private invitation",
+          "<p>Share privately with the employee. Single use, valid for 24 hours.</p><textarea readonly rows=5></textarea>",
+        );
+        panel.querySelector("textarea").value =
+          location.origin + "/admin/login#invite=" + invite;
+        quick.addEventListener("close", () => panel.replaceChildren(), {
+          once: true,
+        });
+      }
       await load();
     } catch (err) {
       el("#err").textContent = err.message;
@@ -1010,7 +1197,12 @@ const symbols = [
 ];
 document
   .querySelectorAll("aside>button,aside summary")
-  .forEach((x, i) => x.insertAdjacentHTML("afterbegin", svg(symbols[i])));
+  .forEach((x, i) =>
+    x.insertAdjacentHTML(
+      "afterbegin",
+      svg(symbols[i] || "M12 2l8 4v6q0 6-8 10-8-4-8-10V6Z"),
+    ),
+  );
 el("#menu").innerHTML = svg("M3 6h18M3 12h18M3 18h18");
 el("#bell").innerHTML = svg("M4 17h16l-2-4V9a6 6 0 0 0-12 0v4ZM10 20h4");
 el("#finder").insertAdjacentHTML(
@@ -1028,6 +1220,9 @@ function popup(title, html) {
 }
 function alerts() {
   return [
+    ...db.orders
+      .filter((o) => o.collectedAt && !o.settledAt && !o.refunded)
+      .map((o) => ["orders", o, "COD remittance due · " + o.id]),
     ...db.orders
       .filter((x) => x.fulfilment === "Unfulfilled")
       .map((x) => ["orders", x, "Fulfil order " + x.id]),
@@ -1075,22 +1270,23 @@ el("#profile").onclick = () => {
         " · " +
         db.staff[0].role +
         "</p>" +
-        go("staff") +
-        go("preferences") +
-        go("history"),
+        (db.allowedModules
+          ? ""
+          : go("staff") + go("preferences") + go("history")),
     );
   panel.insertAdjacentHTML(
     "beforeend",
     '<a href="/" class="storeReturn">← Back to storefront</a><button id="staffExit">Sign out of MIS</button>',
   );
   el("#staffExit").onclick = async () => {
-    await fetch("/staff-logout", {
+    await fetch("/admin/logout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
     });
-    location.replace("/");
+    location.replace("/admin/login");
   };
+  accountTools(panel);
   deviceField();
 };
 panel.addEventListener("click", (e) => {
@@ -1123,12 +1319,12 @@ el("#finder").onclick = () => {
         "collections",
         "segments",
         "campaigns",
+        "staff",
       ]
+        .filter((k) => !db.allowedModules || db.allowedModules.includes(k))
         .flatMap((k) =>
           db[k]
-            .filter((r) =>
-              JSON.stringify(r).toLowerCase().includes(q.value.toLowerCase()),
-            )
+            .filter((r) => nearRecord(r, q.value))
             .slice(0, 5)
             .map((r) => [
               k,

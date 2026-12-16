@@ -1,27 +1,3 @@
-function staffChoice(links, config) {
-  const option = document.createElement("div");
-  option.className = "staffChoice";
-  option.innerHTML = `<div class="orRule">or</div>${config.staff ? '<a href="/admin">Open staff dashboard ›</a>' : '<details><summary>Staff sign in · User ID and password</summary><form><label>User ID<input name="name" required autocomplete="username"></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button type="submit">Open dashboard</button><p role="alert"></p></form></details>'}`;
-  links.append(option);
-  const form = option.querySelector("form");
-  if (form)
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const b = form.querySelector("button");
-      b.disabled = true;
-      b.textContent = "Signing in…";
-      try {
-        await api("staff-login", Object.fromEntries(new FormData(form)));
-        if (!(await api("session")).staff)
-          throw Error("Your staff session could not be saved. Allow cookies for this site and try again.");
-        location.assign("/admin");
-      } catch (e) {
-        option.querySelector("p").textContent = e.message;
-        b.disabled = false;
-        b.textContent = "Open dashboard";
-      }
-    };
-}
 let syncing = false,
   profileKey = "",
   queue = Promise.resolve();
@@ -49,6 +25,9 @@ async function syncCustomer(user, merge = false) {
       localStorage.removeItem("hind-machines-cart-v1");
       localStorage.removeItem("hind-machines-saved-v1");
       localStorage.removeItem("hm-addresses-" + prev);
+      for (const key of Object.keys(localStorage))
+        if (key.startsWith("hm-flow-") || key === "hm-purchases")
+          localStorage.removeItem(key);
       location.replace("/");
     }
     return;
@@ -127,7 +106,26 @@ function orderPanel(o) {
   d.onclose = () => d.remove();
   d.showModal();
   showRoute(d.querySelector(".journey"), o);
-  invoiceButton(d, o.id);
+  if (!o.cancelled && !o.refunded) {
+    invoiceButton(d, o.id);
+    if (o.method === "cod" && o.fulfilment === "Unfulfilled" && !o.tracking) {
+      const cancel = document.createElement("button");
+      cancel.textContent = "Cancel order";
+      cancel.onclick = async () => {
+        if (!confirm("Cancel this order?")) return;
+        cancel.disabled = true;
+        try {
+          await api("cancel", { id: o.id });
+          d.close();
+          await syncCustomer(buyer());
+        } catch (e) {
+          cancel.disabled = false;
+          d.querySelector("p").textContent = e.message;
+        }
+      };
+      d.append(cancel);
+    }
+  }
 }
 function showRoute(host, o) {
   if (!host) return;
@@ -171,7 +169,7 @@ function showRoute(host, o) {
     host.append(line);
   }
 }
-function invoiceButton(host, id, admin = false) {
+function invoiceButton(host, id, internal = false) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "invoiceBtn";
@@ -179,7 +177,7 @@ function invoiceButton(host, id, admin = false) {
   b.onclick = async () => {
     b.disabled = true;
     try {
-      const r = await fetch(admin ? "/admin/invoice" : "/receipt", {
+      const r = await fetch(internal ? window.invoiceEndpoint : "/receipt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
