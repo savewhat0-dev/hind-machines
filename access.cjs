@@ -1,6 +1,6 @@
 const crypto = require("node:crypto");
 const E = process.env;
-module.exports = ({ get, set, sql, check, token, live }) => {
+module.exports = ({ get, set, sql, check, token, live, tw }) => {
   const accounts = () => get("staff-list") || [];
   const role = (name) =>
     !name
@@ -18,11 +18,30 @@ module.exports = ({ get, set, sql, check, token, live }) => {
     ).run(new Date().toISOString(), actor, action, device, ref, "");
   const stamp = (name) =>
     name === E.ADMIN_USER
-      ? hash("password-login:" + (E.ADMIN_PASSWORD_HASH || E.ADMIN_PASSWORD || ""))
+      ? hash(
+          "password-login:" + (E.ADMIN_PASSWORD_HASH || E.ADMIN_PASSWORD || ""),
+        )
       : get("version:" + name);
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const service = E.STAFF_EMAIL_VERIFY_SID;
+  const verifyStaff = live || !!service;
+  const ownerEmail = E.ADMIN_EMAIL?.trim().toLowerCase();
+  const emailReady = !!(
+    service &&
+    service !== E.EMAIL_VERIFY_SID &&
+    service !== E.TWILIO_VERIFY_SID &&
+    E.TWILIO_ACCOUNT_SID &&
+    E.TWILIO_AUTH_TOKEN &&
+    emailPattern.test(ownerEmail || "")
+  );
+  if (verifyStaff && !emailReady)
+    console.warn(
+      "Staff setup: configure ADMIN_EMAIL and a dedicated STAFF_EMAIL_VERIFY_SID with Twilio credentials.",
+    );
   function current(req) {
     const s = get(key(req));
     return s &&
+      (!verifyStaff || (emailReady && s.emailVerified === true)) &&
       s.until > Date.now() &&
       role(s.name) &&
       stamp(s.name) === s.version
@@ -33,15 +52,13 @@ module.exports = ({ get, set, sql, check, token, live }) => {
   const hashed = /^[a-f0-9]{48}:[a-f0-9]{128}$/.test(ownerSecret);
   const ready =
     !!E.ADMIN_USER?.trim() &&
-    (hashed || (!ownerSecret && E.ADMIN_PASSWORD?.length >= 16));
+    (hashed || (!live && !ownerSecret && E.ADMIN_PASSWORD?.length >= 16));
   if (!ready)
-    console.warn(
-      "Staff setup: configure ADMIN_USER, ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD of 16+ characters)",
-    );
+    console.warn("Staff setup: configure ADMIN_USER, ADMIN_PASSWORD_HASH");
   const derive = require("node:util").promisify(crypto.scrypt);
   async function login(req, res, b, device) {
     check(
-      ready,
+      ready && (!verifyStaff || emailReady),
       "Staff sign-in is unavailable. Check the service configuration.",
     );
     const input = String(b.name || "")
@@ -86,6 +103,89 @@ module.exports = ({ get, set, sql, check, token, live }) => {
       throw Error("Check your staff ID and password.");
     }
     set(bucket, 0);
+    if (!verifyStaff) {
+      openSession(req, res, name, version, device, false);
+      return { ok: true };
+    }
+    const email = owner ? ownerEmail : a.email?.trim().toLowerCase();
+    check(
+      emailPattern.test(email || ""),
+      "Ask the owner to configure your work email.",
+    );
+    const now = Date.now();
+    const destination = "staff-mail:" + hash(email);
+    const windowKey = "staff-mail-total:" + Math.floor(now / 60000);
+    check(
+      now - (get(destination)?.sent || 0) >= 30000 &&
+        (get(windowKey) || 0) < 15,
+      "Wait before requesting another email.",
+    );
+    const challenge = token();
+    const entry = {
+      name,
+      version,
+      email,
+      device,
+      sent: now,
+      tries: 0,
+      challenge: hash(challenge),
+    };
+    set(destination, entry);
+    set(windowKey, (get(windowKey) || 0) + 1);
+    const result = await tw(
+      "Verifications",
+      { To: email, Channel: "email" },
+      service,
+    );
+    check(result.status === "pending", "Verification email could not be sent.");
+    set("staff-challenge:" + entry.challenge, email);
+    res.setHeader(
+      "Set-Cookie",
+      "hmstaffpending=" +
+        challenge +
+        "; HttpOnly; SameSite=Strict; Path=/admin/verify-email; Max-Age=180" +
+        (live ? "; Secure" : ""),
+    );
+    return { emailRequired: true };
+  }
+  async function verifyEmail(req, res, b) {
+    const pending = req.headers.cookie?.match(
+      /(?:^|; *)hmstaffpending=([a-f0-9]{48})(?:;|$)/,
+    )?.[1];
+    check(verifyStaff && emailReady && pending, "Restart staff sign-in.");
+    const id = hash(pending),
+      index = "staff-challenge:" + id,
+      email = get(index);
+    const destination = "staff-mail:" + hash(email || ""),
+      entry = get(destination);
+    const valid = (current) =>
+      current?.challenge === id &&
+      Date.now() - current.sent < 180000 &&
+      role(current.name) &&
+      current.version === stamp(current.name);
+    check(
+      valid(entry) && entry.tries < 5,
+      "Code expired or attempts exceeded. Restart staff sign-in.",
+    );
+    check(
+      typeof b.code === "string" && /^\d{6}$/.test(b.code),
+      "Enter the six-digit email code.",
+    );
+    set(destination, { ...entry, tries: entry.tries + 1 });
+    const result = await tw(
+      "VerificationCheck",
+      { To: email, Code: b.code },
+      service,
+    );
+    check(
+      result.status === "approved" && valid(get(destination)),
+      "Incorrect or expired email code.",
+    );
+    set(destination, { sent: entry.sent });
+    set(index, null);
+    openSession(req, res, entry.name, entry.version, entry.device, true);
+  }
+  function openSession(req, res, name, version, device, emailVerified) {
     const id = token(),
       now = Date.now();
     set(key(req), null);
@@ -93,6 +193,7 @@ module.exports = ({ get, set, sql, check, token, live }) => {
       id: token().slice(0, 16),
       name,
       version,
+      emailVerified,
       device,
       start: now,
       seen: now,
@@ -115,6 +216,7 @@ module.exports = ({ get, set, sql, check, token, live }) => {
       .flatMap(({ k, v }) => {
         const s = JSON.parse(v);
         if (
+          (verifyStaff && (!emailReady || s.emailVerified !== true)) ||
           s.until <= Date.now() ||
           s.version !== stamp(s.name) ||
           !role(s.name)
@@ -178,5 +280,15 @@ module.exports = ({ get, set, sql, check, token, live }) => {
     set(key(req), null);
     res.setHeader("Set-Cookie", "hmstaff=; HttpOnly; Path=/; Max-Age=0");
   }
-  return { ready, accounts, role, current, login, logout, sessions, presence };
+  return {
+    ready,
+    accounts,
+    role,
+    current,
+    login,
+    verifyEmail,
+    logout,
+    sessions,
+    presence,
+  };
 };

@@ -1,8 +1,16 @@
 const crypto = require("node:crypto"),
   E = process.env;
 const derive = require("node:util").promisify(crypto.scrypt);
-module.exports = ({ get, set, sql, token, check, live }) => {
-  const access = require("./access.cjs")({ get, set, sql, token, check, live });
+module.exports = ({ get, set, sql, token, check, live, tw }) => {
+  const access = require("./access.cjs")({
+    get,
+    set,
+    sql,
+    token,
+    check,
+    live,
+    tw,
+  });
   const { accounts, role } = access;
   async function staff(b, actor, audit) {
     check(role(actor) === "Owner", "Owner access required");

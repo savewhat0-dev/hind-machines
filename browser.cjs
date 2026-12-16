@@ -4,7 +4,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core"),
   assert = require("assert");
 const errors = [];
 const password = crypto.randomUUID(),
-  secret = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
   base = "http://127.0.0.1:38193";
 const dir = fs.mkdtempSync(
   require("path").join(require("os").tmpdir(), "hmis-"),
@@ -18,7 +17,8 @@ Object.assign(process.env, {
   ADMIN_USER: "Store",
   ADMIN_PASSWORD_HASH: "",
   ADMIN_PASSWORD: password,
-  ADMIN_TOTP_SECRET: secret,
+  ADMIN_EMAIL: "store@example.org",
+  STAFF_EMAIL_VERIFY_SID: "staff-only",
   COD_ENABLED: "true",
   SERVICE_PINS: "110001",
   NOTIFY_URL: "",
@@ -61,6 +61,8 @@ const server = require("./server.cjs");
     await page.fill("[name=name]", "Store");
     await page.fill("[name=password]", password);
     await page.click("button");
+    await page.fill("[name=code]", "123456");
+    await page.getByRole("button",{name:"Verify and sign in"}).click();
     await page.waitForSelector(".opsStrip");
     const res = await context.request.post(base + "/admin/change", {
       headers: { Origin: base },

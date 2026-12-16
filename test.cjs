@@ -59,7 +59,10 @@ test("store and staff integration", async (t) => {
   const home = await fetch(origin);
   assert.equal(home.headers.get("x-content-type-options"), "nosniff");
   assert.match(home.headers.get("permissions-policy"), /camera=()/);
-  assert.match(home.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  assert.match(
+    home.headers.get("content-security-policy"),
+    /frame-ancestors 'none'/,
+  );
   assert.equal((await fetch(origin + "/.env")).ok, false);
   await req("/admin/data", undefined, "", 401);
   await req("/admin", undefined, "", 302);
@@ -196,7 +199,7 @@ test("store and staff integration", async (t) => {
   await req("/admin/change", {
     type: "staff",
     action: "Create",
-    role: "Inventory Manager",
+    role: "Finance Manager",
     password: other,
     name: "Stock",
     mfa: secret,
@@ -206,7 +209,14 @@ test("store and staff integration", async (t) => {
     name: "Stock",
     password: other,
   });
-  assert.equal((await db()).orders.length, 0);
+  const limited = await db();
+  assert.equal(limited.customers.length, 0);
+  assert(
+    limited.orders.every(
+      (o) => Object.keys(o.address).length === 0 && !("owner" in o),
+    ),
+  );
+  await req("/admin/invoice", { id: "unknown" }, "", 400);
   await req("/admin/change", { type: "orders", action: "Cancel" }, "", 400);
   const second = cookie;
   cookie = original;

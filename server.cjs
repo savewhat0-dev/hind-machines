@@ -201,8 +201,9 @@ const commerce = require("./commerce.cjs")({
   token,
   check,
   live,
+  tw,
 });
-const canOrder = !!orderConfig && commerce.ready;
+const canOrder = !!orderConfig;
 const mis = require("./mis.cjs")({
   db,
   sql,
@@ -247,7 +248,10 @@ module.exports = http
   .createServer(async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+    res.setHeader(
+      "Permissions-Policy",
+      "camera=(), microphone=(), geolocation=(), payment=()",
+    );
     res.setHeader("X-Frame-Options", "DENY");
     if (live) res.setHeader("Strict-Transport-Security", "max-age=31536000");
     res.setHeader("Cache-Control", "no-store");

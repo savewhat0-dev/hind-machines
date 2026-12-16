@@ -1,4 +1,4 @@
-const interfaceAssets=require("./src");
+const interfaceAssets = require("./src");
 const fs = require("node:fs"),
   crypto = require("node:crypto"),
   env = process.env;
@@ -759,6 +759,7 @@ module.exports = ({
       );
     }
     async function body() {
+      check(req.method === "POST");
       check(
         req.headers.origin === origin &&
           req.headers["content-type"] === "application/json",
@@ -784,8 +785,10 @@ module.exports = ({
         await commerce.accept(await body(), audit);
         return send({ ok: true });
       }
-      if (path === "/admin/sign-in") {
-        await commerce.login(req, res, await body(), device(req));
+      if (path === "/admin/sign-in")
+        return send(await commerce.login(req, res, await body(), device(req)));
+      if (path === "/admin/verify-email") {
+        await commerce.verifyEmail(req, res, await body());
         return send({ ok: true });
       }
       const actor = commerce.current(req),
@@ -879,7 +882,18 @@ module.exports = ({
           "taxes",
         ],
       }[role];
-      const canSee = (t) => !allowedModules || allowedModules.includes(t);
+      const canSee = (t) =>
+        (owner ||
+          ![
+            "customers",
+            "drafts",
+            "support",
+            "returns",
+            "shipments",
+            "deliveries",
+            "history",
+          ].includes(t)) &&
+        (!allowedModules || allowedModules.includes(t));
       const canWrite = (t) =>
         writer &&
         canSee(t) &&
@@ -1006,7 +1020,7 @@ module.exports = ({
       if (path.startsWith("/admin/images/") && images.includes(path.slice(14)))
         return photo(path.slice(14));
       if (path === "/admin/invoice" && req.method === "POST") {
-        check(canSee("orders"));
+        check(owner && canSee("orders"));
         const b = await body();
         const o = get("order:" + b.id);
         check(o);
@@ -1022,8 +1036,7 @@ module.exports = ({
             writer ? "Administrator" : "Viewer",
           );
         const s = read();
-        if (allowedModules)
-          for (const k of Object.keys(s)) if (!canSee(k)) s[k] = [];
+        for (const k of Object.keys(s)) if (!canSee(k)) s[k] = [];
         s.cards.forEach((r) => delete r.hash);
         return send({
           ...s,
@@ -1064,7 +1077,7 @@ module.exports = ({
           allowedModules,
           role,
           sessions: owner ? commerce.sessions() : [],
-          orders: (role === "Analyst"
+          orders: (!owner && (canSee("orders") || role === "Analyst")
             ? orders().map(
                 ({
                   created,
@@ -1095,9 +1108,10 @@ module.exports = ({
               ? orders()
               : []
           ).map(({ signature, ...o }) => o),
-          customers: canSee("customers")
-            ? sql("select id,name,email,phone from users").all()
-            : [],
+          customers:
+            owner && canSee("customers")
+              ? sql("select id,name,email,phone from users").all()
+              : [],
           events: !canSee("dashboard")
             ? []
             : sql(
@@ -1467,7 +1481,13 @@ module.exports = ({
           () =>
             `<title>${esc(pref.title)}</title><meta name="description" content="${esc(pref.description)}"><meta property="og:image" content="${origin}/media/${imageAllowed(pref.image) ? pref.image : "hind-tractor-sunrise"}.webp">`,
         )
-        .replace('src="/media/hind-tractor-sunrise.webp"',()=>slides.length?'fetchpriority="high" src="/media/'+esc(slides[0].image)+'.webp"':'')
+        .replace('src="/media/hind-tractor-sunrise.webp"', () =>
+          slides.length
+            ? 'fetchpriority="high" src="/media/' +
+              esc(slides[0].image) +
+              '.webp"'
+            : "",
+        )
         .replace("__CATALOG__", () =>
           JSON.stringify({
             products,

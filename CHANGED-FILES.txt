@@ -26,3 +26,19 @@
 ~ store.js
 ~ test.cjs
 + CHANGED-FILES.txt
+
+Render security update
+~ .env.example
+~ access.cjs
+~ admin.js
+~ browser.cjs
+~ commerce.cjs
+~ login.js
+~ mis.cjs
+~ providers.test.cjs
+~ README.md
+~ render.yaml
+~ reviews.cjs
+~ server.cjs
+~ test.cjs
+~ UI-UPGRADE.md

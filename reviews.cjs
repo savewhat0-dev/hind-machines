@@ -55,5 +55,9 @@ module.exports = ({ user, b, sql, check, get }) => {
     "select owner=? as mine,author,body,stars,photos,time from reviews where item=? order by time desc limit 10",
   )
     .all(user?.id || 0, item)
-    .map((r) => ({ ...r, photos: JSON.parse(r.photos) }));
+    .map((r) => ({
+      ...r,
+      author: r.mine ? r.author : "Verified buyer",
+      photos: JSON.parse(r.photos),
+    }));
 };

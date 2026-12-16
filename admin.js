@@ -1021,7 +1021,7 @@ function openRow(r, override) {
         "</pre></details>"
       : "");
   if (t === "orders" && r.reserved && !r.refunded && !r.cancelled)
-    invoiceButton(el("#content"), r.id, true);
+    if (db.owner) invoiceButton(el("#content"), r.id, true);
   groupFields(t);
   if (db.writer && ["products", "slides", "preferences"].includes(t))
     mediaEditor(t, r);

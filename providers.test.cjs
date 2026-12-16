@@ -15,7 +15,8 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     EMAIL_VERIFY_SID: "email",
     ADMIN_USER: "owner",
     ADMIN_PASSWORD: crypto.randomUUID(),
-    ADMIN_TOTP_SECRET: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+    ADMIN_EMAIL: "ops@example.org",
+    STAFF_EMAIL_VERIFY_SID: "staff-only",
     ADMIN_PASSWORD_HASH: "",
     SHIPPING_URL: "",
     NOTIFY_URL: "",
@@ -131,10 +132,25 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   };
 
   const customer = cookie;
-  await api("admin/sign-in", {
-    name: "owner",
-    password: process.env.ADMIN_PASSWORD,
-  });
+  assert.deepEqual(
+    await api("admin/sign-in", {
+      name: "owner",
+      password: process.env.ADMIN_PASSWORD,
+    }),
+    { emailRequired: true },
+  );
+  const pendingCookie = cookie;
+  assert.match(pendingCookie, /^hmstaffpending=/);
+  assert.equal(
+    (await fetchLocal(origin + "/admin/data", { headers: { cookie } })).status,
+    401,
+  );
+  await api("admin/verify-email", { code: "000000" }, 400);
+  await api("admin/verify-email", { code: "123456" });
+  const verifiedCookie = cookie;
+  cookie = pendingCookie;
+  await api("admin/verify-email", { code: "123456" }, 400);
+  cookie = verifiedCookie;
   const staff = cookie,
     change = (action, data = {}, status = 200) =>
       api(
@@ -212,4 +228,7 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   await api("verify", { ...mail, code: "000000" }, 400);
   await api("verify", { ...mail, code: "123456" });
   assert.equal((await api("session", {})).user.email, mail.email);
+  await api("profile", { email: user.email }, 400);
+  await api("status", order, 400);
+  await api("receipt", { id: order.id }, 400);
 });
