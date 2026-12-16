@@ -134,10 +134,6 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   await api("admin/sign-in", {
     name: "owner",
     password: process.env.ADMIN_PASSWORD,
-    code: require("./access.cjs").otp(
-      process.env.ADMIN_TOTP_SECRET,
-      Math.floor(Date.now() / 30000),
-    ),
   });
   const staff = cookie,
     change = (action, data = {}, status = 200) =>

@@ -60,10 +60,6 @@ const server = require("./server.cjs");
     await page.goto(base + "/admin");
     await page.fill("[name=name]", "Store");
     await page.fill("[name=password]", password);
-    await page.fill(
-      "[name=code]",
-      require("./access.cjs").otp(secret, Math.floor(Date.now() / 30000)),
-    );
     await page.click("button");
     await page.waitForSelector(".opsStrip");
     const res = await context.request.post(base + "/admin/change", {

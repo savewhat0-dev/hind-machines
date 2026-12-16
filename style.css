@@ -355,13 +355,6 @@ body:not(.in-flow) :is(button, .primary, .header-action):active {
     0 6px 18px #0002;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .client-showcase .hero:hover {
-    scale: 1.008;
-    box-shadow: 0 18px 32px -15px #14162255;
-  }
-  .hero:hover .banner-photos {
-    scale: 1.045;
-  }
   #products .product:hover .open-product img {
     scale: 1.075;
   }

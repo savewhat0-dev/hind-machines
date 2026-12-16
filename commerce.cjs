@@ -82,7 +82,6 @@ module.exports = ({ get, set, sql, token, check, live }) => {
             "Finance Manager",
             "Customer Support",
           ].includes(b.role) &&
-          /^[A-Z2-7]{32}$/.test(b.mfa || "") &&
           typeof password === "string" &&
           password.length >= 16 &&
           password.length <= 128,
@@ -101,7 +100,6 @@ module.exports = ({ get, set, sql, token, check, live }) => {
         name,
         salt,
         digest,
-        mfa: b.mfa,
         department: String(b.department || "").slice(0, 60),
         email: String(b.email || "").slice(0, 120),
         joined: Date.now(),
@@ -113,7 +111,7 @@ module.exports = ({ get, set, sql, token, check, live }) => {
       const list = accounts(),
         a = list.find((x) => x.name === name);
       check(a && typeof b.disabled === "boolean");
-      check(a.digest && a.mfa, "Reset access to enroll this employee first.");
+      check(a.digest, "Reset access to enroll this employee first.");
       a.disabled = b.disabled;
       set("staff-list", list);
       set("version:" + name, token());
@@ -131,11 +129,8 @@ module.exports = ({ get, set, sql, token, check, live }) => {
     check(
       typeof b.password === "string" &&
         b.password.length >= 16 &&
-        b.password.length <= 128 &&
-        /^[A-Z2-7]{32}$/.test(b.mfa) &&
-        require("./access.cjs").otp(b.mfa, Math.floor(Date.now() / 30000)) ===
-          b.code,
-      "Check password and authenticator code.",
+        b.password.length <= 128,
+      "Provide a password of 16–128 characters.",
     );
     const salt = token(),
       digest = (await derive(b.password, salt, 64)).toString("hex");
@@ -145,14 +140,12 @@ module.exports = ({ get, set, sql, token, check, live }) => {
     Object.assign(a, {
       salt,
       digest,
-      mfa: b.mfa,
       joined: a.joined || Date.now(),
       disabled: false,
     });
     delete a.invite;
     delete a.expires;
     set("staff-list", list);
-    set("mfa:" + a.name, 0);
     audit(a.name, "Accepted invitation", a.employee || a.name);
   }
   const all = () =>

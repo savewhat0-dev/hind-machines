@@ -1349,14 +1349,20 @@ function buyer() {
     announce(account ? "Signed in" : "Signed out");
   }
   async function googleButton() {
+    if (!config.client) return;
     const holder = document.createElement("div");
     holder.className = "google-option";
+    if (mode === "login" && (config.sms || config.emailOTP)) {
+      const divider = document.createElement("span");
+      divider.textContent = "or";
+      links.append(divider);
+    }
     links.append(holder);
-    if (!config.client) return;
     try {
       await (googleReady ??= loadScript(
         "https://accounts.google.com/gsi/client",
       ));
+      if (!holder.isConnected) return;
       google.accounts.id.initialize({
         client_id: config.client,
         callback: async ({ credential }) => {

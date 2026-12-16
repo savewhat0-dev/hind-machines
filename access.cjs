@@ -1,18 +1,5 @@
 const crypto = require("node:crypto");
 const E = process.env;
-function otp(secret, step) {
-  const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  const bits = [...secret]
-    .map((c) => abc.indexOf(c).toString(2).padStart(5, "0"))
-    .join("");
-  const key = Buffer.from(bits.match(/.{8}/g).map((v) => parseInt(v, 2)));
-  const buf = Buffer.alloc(8);
-  buf.writeBigUInt64BE(BigInt(step));
-  const mac = crypto.createHmac("sha1", key).update(buf).digest();
-  return String(
-    (mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000,
-  ).padStart(6, "0");
-}
 module.exports = ({ get, set, sql, check, token, live }) => {
   const accounts = () => get("staff-list") || [];
   const role = (name) =>
@@ -31,10 +18,7 @@ module.exports = ({ get, set, sql, check, token, live }) => {
     ).run(new Date().toISOString(), actor, action, device, ref, "");
   const stamp = (name) =>
     name === E.ADMIN_USER
-      ? crypto
-          .createHmac("sha256", E.ADMIN_TOTP_SECRET || "")
-          .update(E.ADMIN_PASSWORD_HASH || E.ADMIN_PASSWORD || "")
-          .digest("hex")
+      ? hash("password-login:" + (E.ADMIN_PASSWORD_HASH || E.ADMIN_PASSWORD || ""))
       : get("version:" + name);
   function current(req) {
     const s = get(key(req));
@@ -49,11 +33,10 @@ module.exports = ({ get, set, sql, check, token, live }) => {
   const hashed = /^[a-f0-9]{48}:[a-f0-9]{128}$/.test(ownerSecret);
   const ready =
     !!E.ADMIN_USER?.trim() &&
-    (hashed || (!ownerSecret && E.ADMIN_PASSWORD?.length >= 16)) &&
-    /^[A-Z2-7]{32}$/.test(E.ADMIN_TOTP_SECRET || "");
+    (hashed || (!ownerSecret && E.ADMIN_PASSWORD?.length >= 16));
   if (!ready)
     console.warn(
-      "Staff setup: configure ADMIN_USER, ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD of 16+ characters), ADMIN_TOTP_SECRET (32 Base32 characters)",
+      "Staff setup: configure ADMIN_USER, ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD of 16+ characters)",
     );
   const derive = require("node:util").promisify(crypto.scrypt);
   async function login(req, res, b, device) {
@@ -98,22 +81,10 @@ module.exports = ({ get, set, sql, check, token, live }) => {
             candidate,
             digest ? Buffer.from(digest, "hex") : Buffer.alloc(64),
           );
-    const secret = owner ? E.ADMIN_TOTP_SECRET : a?.mfa;
-    const step = Math.floor(Date.now() / 30000);
-    const tick =
-      secret &&
-      [step, step - 1, step + 1].find((n) => otp(secret, n) === String(b.code));
-    if (
-      !valid ||
-      !role(name) ||
-      version !== stamp(name) ||
-      !tick ||
-      tick <= (get("mfa:" + name) || 0)
-    ) {
+    if (!valid || !role(name) || version !== stamp(name)) {
       record("Unknown", "Failed sign-in", device);
-      throw Error("Check your ID, password and current authenticator code.");
+      throw Error("Check your staff ID and password.");
     }
-    set("mfa:" + name, tick);
     set(bucket, 0);
     const id = token(),
       now = Date.now();
@@ -209,4 +180,3 @@ module.exports = ({ get, set, sql, check, token, live }) => {
   }
   return { ready, accounts, role, current, login, logout, sessions, presence };
 };
-module.exports.otp = otp;

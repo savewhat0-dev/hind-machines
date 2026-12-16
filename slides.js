@@ -125,27 +125,22 @@
   const controls = document.createElement("div");
   controls.className = "ticker";
   hero.append(controls);
-  function button(label, fn, dir) {
+  function button(label, fn) {
     const b = document.createElement("button");
     b.type = "button";
     b.setAttribute("aria-label", label);
-    if (dir)
-      b.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${dir < 0 ? 180 : 0}deg)"><path d="m9 5 7 7-7 7" stroke="currentColor" fill="none" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-    else b.className = "tick";
+    b.className = "tick";
     b.onclick = fn;
     controls.append(b);
     return b;
   }
   let index = 0,
     start;
-  button("Previous slide", () => show(index - 1), -1);
   const dots = slides.map((s, i) => button("Slide " + (i + 1), () => show(i)));
-  button("Next slide", () => show(index + 1), 1);
   let generation = 0;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let timer,
     paused = motion.matches,
-    hovering = false,
     visible = false;
   const toggle = button("Pause slideshow", () => {
     paused = !paused;
@@ -158,10 +153,8 @@
     clearTimeout(timer);
     if (
       paused ||
-      hovering ||
       !visible ||
       document.hidden ||
-      hero.matches(":focus-within") ||
       slides.length < 2
     )
       return;
@@ -185,16 +178,6 @@
     },
     { threshold: 0.25 },
   ).observe(hero);
-  hero.addEventListener("pointerenter", (e) => {
-    hovering = e.pointerType === "mouse";
-    schedule();
-  });
-  hero.addEventListener("pointerleave", () => {
-    hovering = false;
-    schedule();
-  });
-  hero.addEventListener("focusin", schedule);
-  hero.addEventListener("focusout", () => queueMicrotask(schedule));
   document.addEventListener("visibilitychange", schedule);
   motion.addEventListener("change", () => {
     paused = motion.matches;
@@ -263,30 +246,13 @@
     passive: true,
   });
   hero.addEventListener("touchend", (e) => {
+    if (!start) return;
     const end = e.changedTouches[0],
-      dx = start.clientX - end.clientX;
-    if (Math.abs(dx) > Math.max(45, Math.abs(start.clientY - end.clientY)))
+      dx = start.clientX - end.clientX,
+      dy = start.clientY - end.clientY;
+    start = null;
+    if (Math.abs(dx) > Math.max(45, Math.abs(dy)))
       show(index + Math.sign(dx));
   });
-  if (
-    matchMedia("(hover:hover) and (prefers-reduced-motion:no-preference)")
-      .matches
-  ) {
-    hero.onpointermove = (e) => {
-      const r = hero.getBoundingClientRect();
-      hero.style.setProperty(
-        "--x",
-        ((e.clientX - r.left) / r.width - 0.5) * 7 + "px",
-      );
-      hero.style.setProperty(
-        "--y",
-        ((e.clientY - r.top) / r.height - 0.5) * 5 + "px",
-      );
-    };
-    hero.onpointerleave = () => {
-      hero.style.removeProperty("--x");
-      hero.style.removeProperty("--y");
-    };
-  }
   show(0);
 })();

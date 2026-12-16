@@ -23,7 +23,5 @@ services:
         sync: false
       - key: ADMIN_PASSWORD_HASH
         sync: false
-      - key: ADMIN_TOTP_SECRET
-        sync: false
       - key: COD_ENABLED
         value: "false"

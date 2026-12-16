@@ -1140,7 +1140,6 @@ function openRow(r, override) {
                 designation: data.designation,
                 role: data.role,
                 password: data.password,
-                mfa: data.mfa,
                 department: data.department,
                 email: data.email,
                 action,

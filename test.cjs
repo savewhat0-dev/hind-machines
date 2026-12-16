@@ -61,11 +61,9 @@ test("store and staff integration", async (t) => {
   const login = {
     name: " Staff ",
     password,
-    code: require("./access.cjs").otp(mfa, Math.floor(Date.now() / 30000)),
   };
   await req("/admin/sign-in", { ...login, password: "bad" }, "", 400);
   await req("/admin/sign-in", login);
-  await req("/admin/sign-in", login, "", 400);
   assert(!(await req("/")).includes("Staff sign"));
   assert.equal((await req("/session", {})).staff, undefined);
   await req("/send", {}, "", 400);
@@ -171,7 +169,6 @@ test("store and staff integration", async (t) => {
     name: "Support",
     password: crypto.randomUUID(),
     mfa,
-    code: require("./access.cjs").otp(mfa, Math.floor(Date.now() / 30000)),
   };
   await req("/admin/accept", accept);
   await req("/admin/accept", accept, "", 400);
@@ -203,7 +200,6 @@ test("store and staff integration", async (t) => {
   await req("/admin/sign-in", {
     name: "Stock",
     password: other,
-    code: require("./access.cjs").otp(secret, Math.floor(Date.now() / 30000)),
   });
   assert.equal((await db()).orders.length, 0);
   await req("/admin/change", { type: "orders", action: "Cancel" }, "", 400);
