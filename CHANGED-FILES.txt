@@ -42,3 +42,18 @@ Render security update
 ~ server.cjs
 ~ test.cjs
 ~ UI-UPGRADE.md
+
+Pre-launch staff hardening
++ staff-config.cjs
+~ .env.example
+~ access.cjs
+~ browser.cjs
+~ build.cjs
+~ login.html
+~ login.js
+~ mis.cjs
+~ providers.test.cjs
+~ README.md
+~ render.yaml
+~ server.cjs
+~ setup-owner.cjs

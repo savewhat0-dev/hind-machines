@@ -1,3 +1,4 @@
+const { portal } = require("./staff-config.cjs");
 const crypto = require("node:crypto");
 const E = process.env;
 module.exports = ({ get, set, sql, check, token, live, tw }) => {
@@ -12,14 +13,17 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
     req.headers.cookie?.match(/(?:^|; *)hmstaff=([a-f0-9]{48})/)?.[1];
   const hash = (v) => crypto.createHash("sha256").update(v).digest("hex");
   const key = (req) => "access:" + hash(cookie(req) || "");
-  const record = (actor, action, device, ref = "") =>
+  const record = (actor, action, device, ref = "", detail = "") =>
     sql(
       "insert into history(at,actor,action,device,ref,detail) values(?,?,?,?,?,?)",
-    ).run(new Date().toISOString(), actor, action, device, ref, "");
+    ).run(new Date().toISOString(), actor, action, device, ref, detail);
   const stamp = (name) =>
     name === E.ADMIN_USER
       ? hash(
-          "password-login:" + (E.ADMIN_PASSWORD_HASH || E.ADMIN_PASSWORD || ""),
+          "password-login:" +
+            (E.ADMIN_PASSWORD_HASH || E.ADMIN_PASSWORD || "") +
+            (E.OWNER_ACCESS_KEY_HASH || "") +
+            (portal || ""),
         )
       : get("version:" + name);
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -55,10 +59,41 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
     (hashed || (!live && !ownerSecret && E.ADMIN_PASSWORD?.length >= 16));
   if (!ready)
     console.warn("Staff setup: configure ADMIN_USER, ADMIN_PASSWORD_HASH");
+  const ownerKey = E.OWNER_ACCESS_KEY_HASH || "";
+  const lockPeriod = 24 * 60 * 60 * 1000;
+  const lockKey = (name) => "staff-lock:" + hash(name);
+  const locked = (name) => (get(lockKey(name))?.until || 0) > Date.now();
+  function failure(name, device, city) {
+    const detail = "Approximate location: " + city;
+    if (!name) {
+      record("Unknown", "Failed sign-in", device, "", detail);
+      return;
+    }
+    const key = lockKey(name),
+      now = Date.now(),
+      current = get(key);
+    if (current?.until > now) return;
+    const count = (current?.window > now ? current.count : 0) + 1;
+    set(key, {
+      count,
+      window: now + lockPeriod,
+      until: count >= 3 ? now + lockPeriod : 0,
+    });
+    record(
+      name,
+      count >= 3 ? "Staff login locked for 24 hours" : "Failed sign-in",
+      device,
+      "",
+      detail,
+    );
+  }
   const derive = require("node:util").promisify(crypto.scrypt);
-  async function login(req, res, b, device) {
+  async function login(req, res, b, device, city) {
     check(
-      ready && (!verifyStaff || emailReady),
+      portal &&
+        ready &&
+        (!live || /^[a-f0-9]{64}$/.test(ownerKey)) &&
+        (!verifyStaff || emailReady),
       "Staff sign-in is unavailable. Check the service configuration.",
     );
     const input = String(b.name || "")
@@ -78,6 +113,16 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
       ? null
       : accounts().find((x) => x.name.trim().toLowerCase() === input);
     const name = owner ? E.ADMIN_USER : a?.name;
+    if (name && locked(name)) {
+      record(
+        name,
+        "Blocked sign-in during lock",
+        device,
+        "",
+        "Approximate location: " + city,
+      );
+      throw Error("Staff sign-in denied.");
+    }
     const [salt, digest] =
       owner && hashed
         ? ownerSecret.split(":")
@@ -98,12 +143,30 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
             candidate,
             digest ? Buffer.from(digest, "hex") : Buffer.alloc(64),
           );
-    if (!valid || !role(name) || version !== stamp(name)) {
-      record("Unknown", "Failed sign-in", device);
-      throw Error("Check your staff ID and password.");
+    const accessKey =
+      typeof b.accessKey === "string" && b.accessKey.length <= 128
+        ? b.accessKey
+        : "";
+    const keyOkay =
+      !owner ||
+      !ownerKey ||
+      crypto.timingSafeEqual(
+        Buffer.from(hash(accessKey)),
+        Buffer.from(ownerKey.padEnd(64).slice(0, 64)),
+      );
+    if (
+      (name && locked(name)) ||
+      !valid ||
+      !keyOkay ||
+      !role(name) ||
+      version !== stamp(name)
+    ) {
+      failure(name, device, city);
+      throw Error("Staff sign-in denied.");
     }
     set(bucket, 0);
     if (!verifyStaff) {
+      set(lockKey(name), null);
       openSession(req, res, name, version, device, false);
       return { ok: true };
     }
@@ -143,12 +206,14 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
       "Set-Cookie",
       "hmstaffpending=" +
         challenge +
-        "; HttpOnly; SameSite=Strict; Path=/admin/verify-email; Max-Age=180" +
+        "; HttpOnly; SameSite=Strict; Path=" +
+        portal +
+        "/verify-email; Max-Age=180" +
         (live ? "; Secure" : ""),
     );
     return { emailRequired: true };
   }
-  async function verifyEmail(req, res, b) {
+  async function verifyEmail(req, res, b, device, city) {
     const pending = req.headers.cookie?.match(
       /(?:^|; *)hmstaffpending=([a-f0-9]{48})(?:;|$)/,
     )?.[1];
@@ -161,10 +226,11 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
     const valid = (current) =>
       current?.challenge === id &&
       Date.now() - current.sent < 180000 &&
+      !locked(current.name) &&
       role(current.name) &&
       current.version === stamp(current.name);
     check(
-      valid(entry) && entry.tries < 5,
+      valid(entry) && entry.tries < 3,
       "Code expired or attempts exceeded. Restart staff sign-in.",
     );
     check(
@@ -177,10 +243,11 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
       { To: email, Code: b.code },
       service,
     );
-    check(
-      result.status === "approved" && valid(get(destination)),
-      "Incorrect or expired email code.",
-    );
+    if (result.status !== "approved" || !valid(get(destination))) {
+      failure(entry.name, device, city);
+      throw Error("Incorrect or expired email code.");
+    }
+    set(lockKey(entry.name), null);
     set(destination, { sent: entry.sent });
     set(index, null);
     openSession(req, res, entry.name, entry.version, entry.device, true);
@@ -206,7 +273,9 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
       "Set-Cookie",
       "hmstaff=" +
         id +
-        "; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600" +
+        "; HttpOnly; SameSite=Strict; Path=" +
+        portal +
+        "; Max-Age=3600" +
         (live ? "; Secure" : ""),
     );
   }
@@ -278,7 +347,13 @@ module.exports = ({ get, set, sql, check, token, live, tw }) => {
           if (JSON.parse(row.v)?.name === name) set(row.k, null);
     }
     set(key(req), null);
-    res.setHeader("Set-Cookie", "hmstaff=; HttpOnly; Path=/; Max-Age=0");
+    res.setHeader(
+      "Set-Cookie",
+      "hmstaff=; HttpOnly; SameSite=Strict; Path=" +
+        portal +
+        "; Max-Age=0" +
+        (live ? "; Secure" : ""),
+    );
   }
   return {
     ready,

@@ -3,6 +3,8 @@ const form = document.querySelector("form"),
   error = form.querySelector("p");
 const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
 if (invite) {
+  form.elements.accessKey.disabled = true;
+  form.elements.accessKey.closest("label").hidden = true;
   history.replaceState(null, "", "/admin/login");
   document.querySelector("h1").textContent = "Set up your account";
   const hint = document.createElement("p");
@@ -47,7 +49,11 @@ form.onsubmit = async (e) => {
       input.maxLength = 6;
       input.required = true;
       label.append(input);
-      for (const field of [form.elements.name, form.elements.password]) {
+      for (const field of [
+        form.elements.name,
+        form.elements.password,
+        form.elements.accessKey,
+      ]) {
         field.value = "";
         field.disabled = true;
         field.closest("label").hidden = true;

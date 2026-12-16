@@ -245,244 +245,255 @@ function publicError(error) {
   return error.message;
 }
 module.exports = http
-  .createServer(async (req, res) => {
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "same-origin");
-    res.setHeader(
-      "Permissions-Policy",
-      "camera=(), microphone=(), geolocation=(), payment=()",
-    );
-    res.setHeader("X-Frame-Options", "DENY");
-    if (live) res.setHeader("Strict-Transport-Security", "max-age=31536000");
-    res.setHeader("Cache-Control", "no-store");
-    try {
+  .createServer(
+    { requestTimeout: 30000, headersTimeout: 10000 },
+    async (req, res) => {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "same-origin");
       res.setHeader(
-        "Content-Security-Policy",
-        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com",
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=(), payment=()",
       );
-      if (await mis.route(req, res)) return;
-    } catch (e) {
-      res.writeHead(400, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: publicError(e) }));
-      return;
-    }
-    res.setHeader("Content-Type", "application/json");
-    const send = (v) => res.end(JSON.stringify(v));
-    try {
-      check(req.method === "POST");
-      req.setEncoding("utf8");
-      let raw = "";
-      for await (const part of req) {
-        raw += part;
-        check(raw.length < (req.url === "/reviews" ? 1250000 : 50000));
-      }
-      const b = JSON.parse(raw),
-        path = req.url;
-      if (path === "/webhook") {
-        check(
-          gateway &&
-            crypto
-              .createHmac("sha256", E.RAZORPAY_WEBHOOK_SECRET)
-              .update(raw)
-              .digest("hex") === req.headers["x-razorpay-signature"],
-        );
-        const id = get("rz:" + b.payload?.payment?.entity?.order_id);
-        if (id) await status(get("order:" + id));
-        return send({});
-      }
-      check(
-        req.headers.origin === origin &&
-          req.headers["content-type"] === "application/json",
-        "Origin mismatch",
-      );
-      const sid =
-          req.headers.cookie?.match(/(?:^|; )hm=([a-f0-9]+)/)?.[1] || "",
-        session = get("s:" + sid),
-        user =
-          session?.until > Date.now()
-            ? sql("select * from users where id=?").get(session.id)
-            : null;
-      if (path === "/reviews")
-        return send(require("./reviews.cjs")({ user, b, sql, check, get }));
-      function login(id) {
-        const t = token();
-        set("s:" + sid, null);
-        set("s:" + t, { id, until: Date.now() + 3600000 });
+      res.setHeader("X-Frame-Options", "DENY");
+      if (live) res.setHeader("Strict-Transport-Security", "max-age=31536000");
+      res.setHeader("Cache-Control", "no-store");
+      try {
         res.setHeader(
-          "Set-Cookie",
-          "hm=" +
-            t +
-            "; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600" +
-            (live ? "; Secure" : ""),
+          "Content-Security-Policy",
+          "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com",
         );
-        send({ ok: true });
-      }
-      if (path === "/account") {
-        check(
-          user &&
-            typeof b.name === "string" &&
-            b.name.trim() &&
-            b.name.length <= 70 &&
-            !/[<>]/.test(b.name),
-        );
-        sql("update users set name=? where id=?").run(b.name.trim(), user.id);
-        return send({ ok: true });
-      }
-      if (path === "/pin") return send({ served: pins.has(b.pin), fee, limit });
-      if (path === "/profile") return send(commerce.profile(user, b));
-      if (path === "/session")
-        return send({
-          user: user && {
-            email: user.email,
-            name: user.name,
-            phone: user.phone,
-            google: !!user.sub,
-          },
-          transit: +E.TRANSIT_DAYS || null,
-          client: E.GOOGLE_CLIENT_ID,
-          emailOTP,
-          ordering: !!canOrder,
-          fee,
-          sms,
-        });
-      if (path === "/logout") {
-        set("s:" + sid, null);
-        return send({});
-      }
-      if (path === "/google") {
-        check(E.GOOGLE_CLIENT_ID);
-        const g = await google(b.credential),
-          email = g.email.toLowerCase();
-        let u = sql("select * from users where sub=? OR email=?").all(
-          g.sub,
-          email,
-        );
-        check(u.length <= 1, "Conflicting accounts");
-        u = u[0];
-        if (u && !u.sub) {
-          check(
-            user?.id === u.id,
-            "Sign in with your existing method first, then link Google from your profile.",
-          );
-          sql("update users set sub=? where id=?").run(g.sub, u.id);
-        } else if (u) check(u.sub === g.sub);
-        else {
-          check(!user, "Use the same account email to link Google.");
-          sql("insert into users(email,sub,name) values(?,?,?)").run(
-            email,
-            g.sub,
-            g.name || "",
-          );
-        }
-        return login(sql("select id from users where sub=?").get(g.sub).id);
-      }
-      if (path === "/send" || path === "/verify") {
-        const result = await require("./identity.cjs")({
-          b,
-          path,
-          user,
-          sql,
-          get,
-          set,
-          check,
-          login,
-          tw,
-          sms,
-          emailOTP,
-        });
-        if (result) send(result);
+        if (await mis.route(req, res)) return;
+      } catch (e) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: publicError(e) }));
         return;
       }
-      if (path === "/validate") {
-        check(user, "Sign in to continue.");
-        check(canOrder, "Ordering is currently unavailable.");
-        return send(quote({ ...b, id: undefined }));
-      }
-      check(user, "Sign in to continue.");
-      const id = b.id;
-      check(typeof id === "string" && /^[A-F0-9]{8,32}$/.test(id));
-      let o = get("order:" + id);
-      check(
-        !o || o.owner === user.id,
-        "Use the account that started this order.",
-      );
-      if (path === "/cancel") {
-        check(
-          o &&
-            o.method === "cod" &&
-            o.state === "cod" &&
-            !o.automated &&
-            !o.tracking,
-          "Contact support for cancellation.",
-        );
-        mis.cancel(id, user.id);
-        return send({ ok: true });
-      }
-      if (path === "/receipt") {
-        check(o);
-        return send(commerce.receipt(o));
-      }
-      if (path === "/status") {
-        check(o, "Order not found");
-        if (o.rid) check(gateway, "Payment lookup unavailable.");
-        return send(await status(o));
-      }
-      check(path === "/pay" && !locks.has(id), "Already processing");
-      check(
-        canOrder && b.method === "cod",
-        "Only cash on delivery is available.",
-      );
-      locks.add(id);
+      res.setHeader("Content-Type", "application/json");
+      const send = (v) => res.end(JSON.stringify(v));
       try {
-        check(!o?.cancelled && !o?.refunded, "Order closed");
-        if (o && ["paid", "cod"].includes(o.state)) {
+        check(req.method === "POST");
+        req.setEncoding("utf8");
+        let raw = "";
+        for await (const part of req) {
+          raw += part;
+          check(raw.length < (req.url === "/reviews" ? 1250000 : 50000));
+        }
+        const b = JSON.parse(raw),
+          path = req.url;
+        if (path === "/webhook") {
+          const signature = req.headers["x-razorpay-signature"];
           check(
-            JSON.stringify(b.address) === JSON.stringify(o.address) &&
-              b.amount === o.total &&
-              JSON.stringify(b.lines) ===
-                JSON.stringify(o.lines.map(({ id, q }) => ({ id, q }))),
-            "Already ordered. Open My Hub.",
+            gateway &&
+              typeof signature === "string" &&
+              /^[a-f0-9]{64}$/i.test(signature),
           );
+          const expected = crypto
+            .createHmac("sha256", E.RAZORPAY_WEBHOOK_SECRET)
+            .update(raw)
+            .digest();
+          check(
+            crypto.timingSafeEqual(expected, Buffer.from(signature, "hex")),
+          );
+
+          const id = get("rz:" + b.payload?.payment?.entity?.order_id);
+          if (id) await status(get("order:" + id));
+          return send({});
+        }
+        check(
+          req.headers.origin === origin &&
+            req.headers["content-type"] === "application/json",
+          "Origin mismatch",
+        );
+        const sid =
+            req.headers.cookie?.match(/(?:^|; )hm=([a-f0-9]+)/)?.[1] || "",
+          session = get("s:" + sid),
+          user =
+            session?.until > Date.now()
+              ? sql("select * from users where id=?").get(session.id)
+              : null;
+        if (path === "/reviews")
+          return send(require("./reviews.cjs")({ user, b, sql, check, get }));
+        function login(id) {
+          const t = token();
+          set("s:" + sid, null);
+          set("s:" + t, { id, until: Date.now() + 3600000 });
+          res.setHeader(
+            "Set-Cookie",
+            "hm=" +
+              t +
+              "; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600" +
+              (live ? "; Secure" : ""),
+          );
+          send({ ok: true });
+        }
+        if (path === "/account") {
+          check(
+            user &&
+              typeof b.name === "string" &&
+              b.name.trim() &&
+              b.name.length <= 70 &&
+              !/[<>]/.test(b.name),
+          );
+          sql("update users set name=? where id=?").run(b.name.trim(), user.id);
+          return send({ ok: true });
+        }
+        if (path === "/pin")
+          return send({ served: pins.has(b.pin), fee, limit });
+        if (path === "/profile") return send(commerce.profile(user, b));
+        if (path === "/session")
+          return send({
+            user: user && {
+              email: user.email,
+              name: user.name,
+              phone: user.phone,
+              google: !!user.sub,
+            },
+            transit: +E.TRANSIT_DAYS || null,
+            client: E.GOOGLE_CLIENT_ID,
+            emailOTP,
+            ordering: !!canOrder,
+            fee,
+            sms,
+          });
+        if (path === "/logout") {
+          set("s:" + sid, null);
+          return send({});
+        }
+        if (path === "/google") {
+          check(E.GOOGLE_CLIENT_ID);
+          const g = await google(b.credential),
+            email = g.email.toLowerCase();
+          let u = sql("select * from users where sub=? OR email=?").all(
+            g.sub,
+            email,
+          );
+          check(u.length <= 1, "Conflicting accounts");
+          u = u[0];
+          if (u && !u.sub) {
+            check(
+              user?.id === u.id,
+              "Sign in with your existing method first, then link Google from your profile.",
+            );
+            sql("update users set sub=? where id=?").run(g.sub, u.id);
+          } else if (u) check(u.sub === g.sub);
+          else {
+            check(!user, "Use the same account email to link Google.");
+            sql("insert into users(email,sub,name) values(?,?,?)").run(
+              email,
+              g.sub,
+              g.name || "",
+            );
+          }
+          return login(sql("select id from users where sub=?").get(g.sub).id);
+        }
+        if (path === "/send" || path === "/verify") {
+          const result = await require("./identity.cjs")({
+            b,
+            path,
+            user,
+            sql,
+            get,
+            set,
+            check,
+            login,
+            tw,
+            sms,
+            emailOTP,
+          });
+          if (result) send(result);
+          return;
+        }
+        if (path === "/validate") {
+          check(user, "Sign in to continue.");
+          check(canOrder, "Ordering is currently unavailable.");
+          return send(quote({ ...b, id: undefined }));
+        }
+        check(user, "Sign in to continue.");
+        const id = b.id;
+        check(typeof id === "string" && /^[A-F0-9]{8,32}$/.test(id));
+        let o = get("order:" + id);
+        check(
+          !o || o.owner === user.id,
+          "Use the account that started this order.",
+        );
+        if (path === "/cancel") {
+          check(
+            o &&
+              o.method === "cod" &&
+              o.state === "cod" &&
+              !o.automated &&
+              !o.tracking,
+            "Contact support for cancellation.",
+          );
+          mis.cancel(id, user.id);
+          return send({ ok: true });
+        }
+        if (path === "/receipt") {
+          check(o);
+          return send(commerce.receipt(o));
+        }
+        if (path === "/status") {
+          check(o, "Order not found");
+          if (o.rid) check(gateway, "Payment lookup unavailable.");
           return send(await status(o));
         }
-        check(!o, "Use a new checkout.");
-        const q = quote(b);
-        if (
-          q.total !== b.amount ||
-          q.lines.some(
-            (l, i) =>
-              l.price !== b.prices?.[i] ||
-              l.variant !== (b.variants?.[i] || ""),
-          )
-        )
-          return send({ ...q, state: "changed" });
-
-        o = {
-          id,
-          created: Date.now(),
-          owner: user.id,
-
-          address: b.address,
-          method: b.method,
-          ...q,
-          state: "ready",
-        };
-        o.state = "cod";
-        mis.commit(
-          o,
-          req.headers.cookie?.match(/(?:^|; *)hm_visit=([0-9a-f]{48})/)?.[1],
+        check(path === "/pay" && !locks.has(id), "Already processing");
+        check(
+          canOrder && b.method === "cod",
+          "Only cash on delivery is available.",
         );
-        return send({ state: o.state, rid: o.rid, total: o.total });
-      } finally {
-        locks.delete(id);
+        locks.add(id);
+        try {
+          check(!o?.cancelled && !o?.refunded, "Order closed");
+          if (o && ["paid", "cod"].includes(o.state)) {
+            check(
+              JSON.stringify(b.address) === JSON.stringify(o.address) &&
+                b.amount === o.total &&
+                JSON.stringify(b.lines) ===
+                  JSON.stringify(o.lines.map(({ id, q }) => ({ id, q }))),
+              "Already ordered. Open My Hub.",
+            );
+            return send(await status(o));
+          }
+          check(!o, "Use a new checkout.");
+          const q = quote(b);
+          if (
+            q.total !== b.amount ||
+            q.lines.some(
+              (l, i) =>
+                l.price !== b.prices?.[i] ||
+                l.variant !== (b.variants?.[i] || ""),
+            )
+          )
+            return send({ ...q, state: "changed" });
+
+          o = {
+            id,
+            created: Date.now(),
+            owner: user.id,
+
+            address: b.address,
+            method: b.method,
+            ...q,
+            state: "ready",
+          };
+          o.state = "cod";
+          mis.commit(
+            o,
+            req.headers.cookie?.match(/(?:^|; *)hm_visit=([0-9a-f]{48})/)?.[1],
+          );
+          return send({ state: o.state, rid: o.rid, total: o.total });
+        } finally {
+          locks.delete(id);
+        }
+      } catch (e) {
+        res.statusCode = 400;
+        send({
+          error: publicError(e),
+        });
       }
-    } catch (e) {
-      res.statusCode = 400;
-      send({
-        error: publicError(e),
-      });
-    }
-  })
+    },
+  )
   .once("close", () => {
     clearInterval(backupTimer);
     db.close();

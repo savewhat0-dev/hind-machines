@@ -9,3 +9,15 @@ console.log(
   password,
 );
 console.log("Set ADMIN_PASSWORD_HASH in the service environment:\n" + hash);
+
+const portalSlug = crypto.randomBytes(24).toString("hex");
+const accessKey = crypto.randomBytes(24).toString("base64url");
+console.log(
+  "Save the owner access key privately with the URL. Configure these environment values.",
+);
+console.log("Owner access key: " + accessKey);
+console.log(
+  "OWNER_ACCESS_KEY_HASH=" +
+    crypto.createHash("sha256").update(accessKey).digest("hex"),
+);
+console.log("STAFF_PORTAL_SLUG=" + portalSlug);

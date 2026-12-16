@@ -1,3 +1,4 @@
+const { portal } = require("./staff-config.cjs");
 const interfaceAssets = require("./src");
 const fs = require("node:fs"),
   crypto = require("node:crypto"),
@@ -140,6 +141,12 @@ module.exports = ({
       "ALTER TABLE history ADD COLUMN device TEXT DEFAULT 'Not recorded'",
     );
   const context = new (require("node:async_hooks").AsyncLocalStorage)();
+  function staffCity(req) {
+    const value =
+      env.TRUSTED_CITY_HEADER &&
+      req.headers[env.TRUSTED_CITY_HEADER.toLowerCase()];
+    return (typeof value === "string" && cityOf(value)) || "Unavailable";
+  }
   function device(req) {
     const ua = req.headers["user-agent"] || "";
     const platform = /iPhone/.test(ua)
@@ -166,7 +173,9 @@ module.exports = ({
             : "Other client";
     const label = String(req.headers["x-device-name"] || "").trim();
     return [
-      req.url.startsWith("/admin/") && /^[a-zA-Z0-9 ._-]{1,40}$/.test(label)
+      portal &&
+      req.url.startsWith(portal + "/") &&
+      /^[a-zA-Z0-9 ._-]{1,40}$/.test(label)
         ? label
         : null,
       platform,
@@ -724,7 +733,12 @@ module.exports = ({
 
   async function route(req, res) {
     const url = new URL(req.url, origin),
-      path = url.pathname,
+      privatePath =
+        !!portal &&
+        (url.pathname === portal || url.pathname.startsWith(portal + "/")),
+      path = privatePath
+        ? "/admin" + url.pathname.slice(portal.length)
+        : url.pathname,
       params = url.searchParams;
     const send = (v, type = "application/json") => {
       res.setHeader("Content-Type", type + "; charset=utf-8");
@@ -736,9 +750,21 @@ module.exports = ({
       res.end();
       return true;
     };
+    if (
+      !privatePath &&
+      (/^\/admin(?:\/|$)/.test(url.pathname) ||
+        url.pathname.startsWith("/workspace-"))
+    ) {
+      res.statusCode = 404;
+      return send({ error: "Not found" });
+    }
     const file = (name) =>
       send(
-        interfaceAssets.get(name) ?? fs.readFileSync(name),
+        privatePath && /\.(?:html|js)$/.test(name)
+          ? (interfaceAssets.get(name) ?? fs.readFileSync(name))
+              .toString("utf8")
+              .replaceAll("/admin", portal)
+          : (interfaceAssets.get(name) ?? fs.readFileSync(name)),
         name.endsWith(".css")
           ? "text/css"
           : name.endsWith(".js")
@@ -772,7 +798,9 @@ module.exports = ({
       }
       return JSON.parse(raw);
     }
-    if (path.startsWith("/admin")) {
+    if (privatePath) {
+      res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+      res.setHeader("Referrer-Policy", "no-referrer");
       res.setHeader(
         "Content-Security-Policy",
         "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -786,9 +814,23 @@ module.exports = ({
         return send({ ok: true });
       }
       if (path === "/admin/sign-in")
-        return send(await commerce.login(req, res, await body(), device(req)));
+        return send(
+          await commerce.login(
+            req,
+            res,
+            await body(),
+            device(req),
+            staffCity(req),
+          ),
+        );
       if (path === "/admin/verify-email") {
-        await commerce.verifyEmail(req, res, await body());
+        await commerce.verifyEmail(
+          req,
+          res,
+          await body(),
+          device(req),
+          staffCity(req),
+        );
         return send({ ok: true });
       }
       const actor = commerce.current(req),
@@ -811,7 +853,7 @@ module.exports = ({
           ].includes(role);
       if (!role) {
         if (path === "/admin" || path === "/admin/") {
-          res.writeHead(302, { Location: "/admin/login" });
+          res.writeHead(302, { Location: portal + "/login" });
           res.end();
           return true;
         }

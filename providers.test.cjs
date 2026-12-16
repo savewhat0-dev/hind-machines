@@ -3,6 +3,9 @@ const { test } = require("node:test"),
   crypto = require("node:crypto"),
   fs = require("node:fs");
 test("provider contracts with local doubles, no external calls", async (t) => {
+  const slug = crypto.randomBytes(24).toString("hex"),
+    portal = "/workspace-" + slug,
+    accessKey = crypto.randomBytes(24).toString("base64url");
   const port = 42000 + Math.floor(Math.random() * 5000),
     origin = "http://localhost:" + port;
   const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", {
@@ -10,6 +13,11 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   });
   Object.assign(process.env, {
     PORT: port,
+    STAFF_PORTAL_SLUG: slug,
+    OWNER_ACCESS_KEY_HASH: crypto
+      .createHash("sha256")
+      .update(accessKey)
+      .digest("hex"),
     COD_ENABLED: "true",
     SERVICE_PINS: "110001",
     EMAIL_VERIFY_SID: "email",
@@ -75,11 +83,14 @@ test("provider contracts with local doubles, no external calls", async (t) => {
         .createHmac("sha256", "webhook")
         .update(body)
         .digest("hex");
-    const response = await fetchLocal(origin + "/" + path, {
-      method: "POST",
-      headers,
-      body,
-    });
+    const response = await fetchLocal(
+      origin + "/" + path.replace(/^admin\//, portal.slice(1) + "/"),
+      {
+        method: "POST",
+        headers,
+        body,
+      },
+    );
     cookie = response.headers.get("set-cookie")?.split(";")[0] || cookie;
     const r = await response.json();
     assert.equal(response.status, expected, JSON.stringify(r));
@@ -136,13 +147,15 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     await api("admin/sign-in", {
       name: "owner",
       password: process.env.ADMIN_PASSWORD,
+      accessKey,
     }),
     { emailRequired: true },
   );
   const pendingCookie = cookie;
   assert.match(pendingCookie, /^hmstaffpending=/);
   assert.equal(
-    (await fetchLocal(origin + "/admin/data", { headers: { cookie } })).status,
+    (await fetchLocal(origin + portal + "/data", { headers: { cookie } }))
+      .status,
     401,
   );
   await api("admin/verify-email", { code: "000000" }, 400);
@@ -223,6 +236,32 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   assert.equal((await api("profile", { email: user.email })).cart[1], 1);
   assert.equal((await api("status", order)).state, "paid");
   await api("logout", {});
+  assert.equal((await fetchLocal(origin + "/admin/login")).status, 404);
+  const loginPage = await fetchLocal(origin + portal + "/login");
+  assert.equal(loginPage.status, 200);
+  assert.match(loginPage.headers.get("x-robots-tag"), /noindex/);
+  assert((await loginPage.text()).includes(portal + "/login.js"));
+  const credentials = {
+    name: "owner",
+    password: process.env.ADMIN_PASSWORD,
+    accessKey,
+  };
+  for (let i = 0; i < 3; i++)
+    await api("admin/sign-in", { ...credentials, accessKey: "wrong" }, 400);
+  await api("admin/sign-in", credentials, 400);
+  cookie = staff;
+  const history = await (
+    await fetchLocal(origin + portal + "/feed", { headers: { cookie } })
+  ).json();
+  assert(
+    history.some(
+      (event) =>
+        event.action === "Staff login locked for 24 hours" &&
+        event.device &&
+        event.detail.includes("location"),
+    ),
+  );
+  cookie = "";
   const mail = { email: "email@example.org", channel: "email" };
   assert.equal((await api("send", mail)).code, undefined);
   await api("verify", { ...mail, code: "000000" }, 400);

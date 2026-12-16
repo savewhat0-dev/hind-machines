@@ -3,6 +3,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core"),
   crypto = require("crypto"),
   assert = require("assert");
 const errors = [];
+const slug = crypto.randomBytes(24).toString("hex"),
+  portal = "/workspace-" + slug,
+  accessKey = crypto.randomBytes(24).toString("base64url");
 const password = crypto.randomUUID(),
   base = "http://127.0.0.1:38193";
 const dir = fs.mkdtempSync(
@@ -10,6 +13,11 @@ const dir = fs.mkdtempSync(
 );
 Object.assign(process.env, {
   PORT: "38193",
+  STAFF_PORTAL_SLUG: slug,
+  OWNER_ACCESS_KEY_HASH: crypto
+    .createHash("sha256")
+    .update(accessKey)
+    .digest("hex"),
   PUBLIC_ORIGIN: base,
   RENDER: "",
   MODE: "",
@@ -57,14 +65,16 @@ const server = require("./server.cjs");
       r.request().url().startsWith(base) ? r.continue() : r.abort(),
     );
     const page = await context.newPage();
-    await page.goto(base + "/admin");
+    await page.goto(base + portal + "");
     await page.fill("[name=name]", "Store");
+    assert.equal((await context.request.get(base + "/admin")).status(), 404);
     await page.fill("[name=password]", password);
+    await page.fill("[name=accessKey]", accessKey);
     await page.click("button");
     await page.fill("[name=code]", "123456");
-    await page.getByRole("button",{name:"Verify and sign in"}).click();
+    await page.getByRole("button", { name: "Verify and sign in" }).click();
     await page.waitForSelector(".opsStrip");
-    const res = await context.request.post(base + "/admin/change", {
+    const res = await context.request.post(base + portal + "/change", {
       headers: { Origin: base },
       data: {
         type: "inventory",
@@ -97,7 +107,7 @@ const server = require("./server.cjs");
         "integrations",
         "live",
       ]) {
-        await page.goto(base + "/admin#" + name);
+        await page.goto(base + portal + "#" + name);
         await page.waitForTimeout(name === "live" ? 700 : 200);
         console.log(
           name,
@@ -158,38 +168,64 @@ const server = require("./server.cjs");
         ]),
       );
 
- const hero = store.locator(".hero"), toggle=hero.locator(".rotation"), arrows=hero.locator(".directions");
- assert(await hero.locator(".tick").count()>1);
- const initial=await hero.boundingBox();
- await hero.hover();
- assert.deepEqual(await hero.boundingBox(),initial);
- assert(await arrows.isHidden());
- await toggle.hover();
- assert(await arrows.isVisible());
- await toggle.focus();
- await store.keyboard.press("Tab");
- await store.keyboard.press("Enter");
- await hero.locator('.tick').last().evaluate(b=>{if(b.getAttribute('aria-current')!=='true')throw Error("Previous failed")});
- await hero.locator(".tick").first().click();
- await store.mouse.move(0,0);
- await store.locator("#query").focus();
- await arrows.waitFor({state:"hidden"});
- await hero.evaluate(el=>{
- for(const [type,x] of [["touchstart",250],["touchend",80]]){
- const event=new Event(type); Object.defineProperty(event,type==="touchstart"?"touches":"changedTouches",{value:[{clientX:x,clientY:300}]});el.dispatchEvent(event);
- }
- });
- assert.equal(await hero.locator('.tick').nth(1).getAttribute('aria-current'),'true');
- if(width===1440){
- await toggle.click();
- assert.equal(await toggle.getAttribute("aria-label"),"Pause slideshow");
- await store.mouse.move(0,0);await store.locator("#query").focus();
- await store.waitForSelector('.tick:nth-child(3)[aria-current="true"]',{timeout:7500});
- await toggle.click();
- assert.equal(await toggle.getAttribute("aria-label"),"Play slideshow");
- }
- console.log("PASS carousel",width);
- await store.fill("#query", "brsh cutter");
+      const hero = store.locator(".hero"),
+        toggle = hero.locator(".rotation"),
+        arrows = hero.locator(".directions");
+      assert((await hero.locator(".tick").count()) > 1);
+      const initial = await hero.boundingBox();
+      await hero.hover();
+      assert.deepEqual(await hero.boundingBox(), initial);
+      assert(await arrows.isHidden());
+      await toggle.hover();
+      assert(await arrows.isVisible());
+      await toggle.focus();
+      await store.keyboard.press("Tab");
+      await store.keyboard.press("Enter");
+      await hero
+        .locator(".tick")
+        .last()
+        .evaluate((b) => {
+          if (b.getAttribute("aria-current") !== "true")
+            throw Error("Previous failed");
+        });
+      await hero.locator(".tick").first().click();
+      await store.mouse.move(0, 0);
+      await store.locator("#query").focus();
+      await arrows.waitFor({ state: "hidden" });
+      await hero.evaluate((el) => {
+        for (const [type, x] of [
+          ["touchstart", 250],
+          ["touchend", 80],
+        ]) {
+          const event = new Event(type);
+          Object.defineProperty(
+            event,
+            type === "touchstart" ? "touches" : "changedTouches",
+            { value: [{ clientX: x, clientY: 300 }] },
+          );
+          el.dispatchEvent(event);
+        }
+      });
+      assert.equal(
+        await hero.locator(".tick").nth(1).getAttribute("aria-current"),
+        "true",
+      );
+      if (width === 1440) {
+        await toggle.click();
+        assert.equal(
+          await toggle.getAttribute("aria-label"),
+          "Pause slideshow",
+        );
+        await store.mouse.move(0, 0);
+        await store.locator("#query").focus();
+        await store.waitForSelector('.tick:nth-child(3)[aria-current="true"]', {
+          timeout: 7500,
+        });
+        await toggle.click();
+        assert.equal(await toggle.getAttribute("aria-label"), "Play slideshow");
+      }
+      console.log("PASS carousel", width);
+      await store.fill("#query", "brsh cutter");
       await store.waitForSelector("#products .product");
       await store.goto(base + "/?page=products&item=1");
       await store.click("#item-add");
