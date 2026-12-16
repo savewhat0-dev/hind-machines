@@ -10,6 +10,6 @@
     "setup-owner": "node setup-owner.cjs",
     "build": "node build.cjs",
     "start": "node server.cjs",
-    "test": "node --test test.cjs providers.test.cjs"
+    "test": "node --test test.cjs providers.test.cjs tests/core.test.js"
   }
 }

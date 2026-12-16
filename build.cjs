@@ -42,10 +42,11 @@ for (const f of [
   "commerce.cjs",
   "slides.js",
   "admin.js",
-  "globe.js",
+  "src/index.js",
   "mis.cjs",
 ])
   new Function(fs.readFileSync(f, "utf8"));
+require("./src");
 const catalog = JSON.parse(
   fs.readFileSync("seed.json", "utf8").replace(/^\uFEFF/, ""),
 );
@@ -57,7 +58,7 @@ for (const f of [
   "media/brush-cutter-carburetor-detail.webp",
   "media/aquaflow-irrigation-pump.webp",
   "login.html",
-  "glass.css",
+  "src/styles/ui.css",
   "regions.json",
   "hind-machines-logo.png",
   "index.html",

@@ -56,6 +56,11 @@ test("store and staff integration", async (t) => {
       status = 200,
       key = crypto.randomUUID(),
     ) => req("/admin/change", { type, action, data, id, key }, staff, status);
+  const home = await fetch(origin);
+  assert.equal(home.headers.get("x-content-type-options"), "nosniff");
+  assert.match(home.headers.get("permissions-policy"), /camera=()/);
+  assert.match(home.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  assert.equal((await fetch(origin + "/.env")).ok, false);
   await req("/admin/data", undefined, "", 401);
   await req("/admin", undefined, "", 302);
   const login = {

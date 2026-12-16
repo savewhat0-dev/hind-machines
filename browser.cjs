@@ -155,7 +155,39 @@ const server = require("./server.cjs");
           JSON.stringify(window.causes).slice(0, 180),
         ]),
       );
-      await store.fill("#query", "brsh cutter");
+
+ const hero = store.locator(".hero"), toggle=hero.locator(".rotation"), arrows=hero.locator(".directions");
+ assert(await hero.locator(".tick").count()>1);
+ const initial=await hero.boundingBox();
+ await hero.hover();
+ assert.deepEqual(await hero.boundingBox(),initial);
+ assert(await arrows.isHidden());
+ await toggle.hover();
+ assert(await arrows.isVisible());
+ await toggle.focus();
+ await store.keyboard.press("Tab");
+ await store.keyboard.press("Enter");
+ await hero.locator('.tick').last().evaluate(b=>{if(b.getAttribute('aria-current')!=='true')throw Error("Previous failed")});
+ await hero.locator(".tick").first().click();
+ await store.mouse.move(0,0);
+ await store.locator("#query").focus();
+ await arrows.waitFor({state:"hidden"});
+ await hero.evaluate(el=>{
+ for(const [type,x] of [["touchstart",250],["touchend",80]]){
+ const event=new Event(type); Object.defineProperty(event,type==="touchstart"?"touches":"changedTouches",{value:[{clientX:x,clientY:300}]});el.dispatchEvent(event);
+ }
+ });
+ assert.equal(await hero.locator('.tick').nth(1).getAttribute('aria-current'),'true');
+ if(width===1440){
+ await toggle.click();
+ assert.equal(await toggle.getAttribute("aria-label"),"Pause slideshow");
+ await store.mouse.move(0,0);await store.locator("#query").focus();
+ await store.waitForSelector('.tick:nth-child(3)[aria-current="true"]',{timeout:7500});
+ await toggle.click();
+ assert.equal(await toggle.getAttribute("aria-label"),"Play slideshow");
+ }
+ console.log("PASS carousel",width);
+ await store.fill("#query", "brsh cutter");
       await store.waitForSelector("#products .product");
       await store.goto(base + "/?page=products&item=1");
       await store.click("#item-add");

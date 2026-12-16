@@ -6,36 +6,11 @@ function regionIndex(data) {
         east = -180,
         south = 90,
         north = -90;
-      const points = [];
-      for (const ring of rings) {
-        const line = [];
-        for (let i = 0; i < ring.length; i += 2) {
-          const x = ring[i] / 1000,
-            y = ring[i + 1] / 1000;
-          west = Math.min(west, x);
-          east = Math.max(east, x);
-          south = Math.min(south, y);
-          north = Math.max(north, y);
-          if (
-            !line.length ||
-            Math.abs(x - line.at(-1)[0]) + Math.abs(y - line.at(-1)[1]) >
-              (name.endsWith(", India") ? 0.08 : 0.38) ||
-            i === ring.length - 2
-          ) {
-            const a = (x * Math.PI) / 180,
-              b = (y * Math.PI) / 180;
-            line.push([
-              x,
-              y,
-              Math.sin(a) * Math.cos(b),
-              Math.cos(a) * Math.cos(b),
-              Math.sin(b),
-            ]);
-          }
-        }
-        points.push(line);
-      }
-      shapes.push({ name, rings, points, west, east, south, north });
+      for(const ring of rings) for(let i=0;i<ring.length;i+=2){
+ const x=ring[i]/1000,y=ring[i+1]/1000;
+ west=Math.min(west,x);east=Math.max(east,x);south=Math.min(south,y);north=Math.max(north,y);
+ }
+      shapes.push({ name, rings, west, east, south, north });
     }
   function inside(r, x, y) {
     let hit = false;
@@ -61,61 +36,55 @@ function regionIndex(data) {
         return s.name;
     return "";
   }
-  function draw(ctx, R, cx, cy, lng, lat, map, selected) {
-    const rad = Math.PI / 180,
-      L = lng * rad,
-      B = lat * rad,
-      cl = Math.cos(L),
-      sl = Math.sin(L),
-      cb = Math.cos(B),
-      sb = Math.sin(B);
-    ctx.save();
-    ctx.lineWidth = 0.65;
-    for (const s of shapes) {
-      const on = selected === s.name;
-      if (!on && Math.max(s.east - s.west, s.north - s.south) * rad * R < 2)
-        continue;
-      ctx.beginPath();
-      let visible = false,
-        complete = true;
-      for (const line of s.points) {
-        let pen = false,
-          prev = 0;
-        for (const [lon, phi, a, b, c] of line) {
-          const v = b * cl + a * sl;
-          if (!map && v * cb + c * sb < 0) {
-            pen = false;
-            complete = false;
-            continue;
-          }
-          const x =
-              cx +
-              R *
-                (map
-                  ? (((lon - lng + 540) % 360) - 180) * rad
-                  : a * cl - b * sl),
-            y = cy - R * (map ? (phi - lat) * rad : c * cb - v * sb);
-          if (map && pen && Math.abs(x - prev) > R * 3) {
-            pen = false;
-            complete = false;
-          }
-          if (pen) ctx.lineTo(x, y);
-          else ctx.moveTo(x, y);
-          visible = pen = true;
-          prev = x;
+
+  // Rasterise the land once. The hidden source rings remain available for exact lookups.
+  function surface(){
+    const texture=document.createElement("canvas"),width=texture.width=4096,height=texture.height=2048;
+    const brush=texture.getContext("2d");
+    for(const {rings} of shapes){
+      brush.beginPath();
+      for(const ring of rings){
+        for(let i=0;i<ring.length;i+=2){
+          const x=(ring[i]/360000+.5)*width,y=(.5-ring[i+1]/180000)*height;
+          if(i===0)brush.moveTo(x,y);else brush.lineTo(x,y);
         }
+        brush.closePath();
       }
-      if (visible) {
-        ctx.strokeStyle = on ? "#a10923" : "#37678199";
-        if (on && complete) {
-          ctx.fillStyle = "#cf0a294d";
-          ctx.fill("evenodd");
-        }
-        ctx.stroke();
-      }
+      brush.fill("evenodd");
     }
-    ctx.restore();
+    const pixels=brush.getImageData(0,0,width,height).data;
+    const mask=new Uint8Array(width*height);
+    for(let i=0;i<mask.length;i++) mask[i]=pixels[i*4+3]>96;
+    const layer=document.createElement("canvas"),paint=layer.getContext("2d");
+    let key,lookup,output;
+    return (ctx,R,cx,cy,lng,lat,map,w,h)=>{
+      const scale=Math.min(1.45,Math.sqrt(900000/(w*h)));
+      const left=map?0:Math.max(0,cx-R),top=map?0:Math.max(0,cy-R);
+      const right=map?w:Math.min(w,cx+R),bottom=map?h:Math.min(h,cy+R);
+      const cols=Math.ceil((right-left)*scale),rows=Math.ceil((bottom-top)*scale);
+      const view=[R,cx,cy,lat,map,cols,rows].join("/");
+      if(view!==key){
+        key=view;layer.width=cols;layer.height=rows;
+        output=paint.createImageData(cols,rows);lookup=new Int32Array(cols*rows).fill(-1);
+        const angle=lat*Math.PI/180,cb=Math.cos(angle),sb=Math.sin(angle);
+        for(let y=0,i=0;y<rows;y++)for(let x=0;x<cols;x++,i++){
+          const u=(left+(x+.5)/scale-cx)/R,v=(cy-top-(y+.5)/scale)/R;
+          if(!map&&u*u+v*v>1)continue;
+          const z=Math.sqrt(Math.max(0,1-u*u-v*v));
+          const a=map?u:Math.atan2(u,z*cb-v*sb),b=map?angle+v:Math.asin(Math.min(1,Math.max(-1,v*cb+z*sb)));
+          if(Math.abs(b)>Math.PI/2)continue;
+          lookup[i]=Math.min(height-1,Math.floor((.5-b/Math.PI)*height))*width+(Math.floor((.5+a/(2*Math.PI))*width)&4095);
+          const light=map?.65:.52*z+.24*v-.16*u;
+          output.data.set([94+57*light,157+58*light,174+42*light,255],4*i);
+        }
+      }
+      const shift=Math.round(lng*width/360);
+      for(let i=0;i<lookup.length;i++){
+        const p=lookup[i];if(p>=0)output.data[4*i+3]=mask[(p&~4095)+((p+shift)&4095)]*255;
+      }
+      paint.putImageData(output,0,0);ctx.drawImage(layer,left,top,cols/scale,rows/scale);
+    };
   }
-  return { at, draw };
+  return { at, surface };
 }
 if (typeof module !== "undefined") module.exports = regionIndex;

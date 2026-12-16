@@ -202,6 +202,11 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   cookie = customer;
   await api("logout", {});
   await api("status", order, 400);
+  await api("google", { credential });
+  assert.equal((await api("session", {})).user.phone, user.phone);
+  assert.equal((await api("profile", { email: user.email })).cart[1], 1);
+  assert.equal((await api("status", order)).state, "paid");
+  await api("logout", {});
   const mail = { email: "email@example.org", channel: "email" };
   assert.equal((await api("send", mail)).code, undefined);
   await api("verify", { ...mail, code: "000000" }, 400);

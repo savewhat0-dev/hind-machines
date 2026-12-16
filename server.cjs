@@ -235,10 +235,19 @@ if (E.BACKUP_DIR) {
   if (Date.now() - (get("backup:last") || 0) > 86400000) void runBackup();
 }
 const locks = new Set();
+function publicError(error) {
+  if (error instanceof SyntaxError) return "Invalid request data.";
+  if (error.code || error instanceof TypeError || error instanceof RangeError) {
+    console.error("Request failed internally", error.name);
+    return "Unable to complete the request.";
+  }
+  return error.message;
+}
 module.exports = http
   .createServer(async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
     res.setHeader("X-Frame-Options", "DENY");
     if (live) res.setHeader("Strict-Transport-Security", "max-age=31536000");
     res.setHeader("Cache-Control", "no-store");
@@ -250,7 +259,7 @@ module.exports = http
       if (await mis.route(req, res)) return;
     } catch (e) {
       res.writeHead(400, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: e.message }));
+      res.end(JSON.stringify({ error: publicError(e) }));
       return;
     }
     res.setHeader("Content-Type", "application/json");
@@ -466,7 +475,7 @@ module.exports = http
     } catch (e) {
       res.statusCode = 400;
       send({
-        error: e.message.includes("SQL") ? "Unable to save." : e.message,
+        error: publicError(e),
       });
     }
   })

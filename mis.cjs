@@ -1,3 +1,4 @@
+const interfaceAssets=require("./src");
 const fs = require("node:fs"),
   crypto = require("node:crypto"),
   env = process.env;
@@ -737,7 +738,7 @@ module.exports = ({
     };
     const file = (name) =>
       send(
-        fs.readFileSync(name),
+        interfaceAssets.get(name) ?? fs.readFileSync(name),
         name.endsWith(".css")
           ? "text/css"
           : name.endsWith(".js")
@@ -1466,6 +1467,7 @@ module.exports = ({
           () =>
             `<title>${esc(pref.title)}</title><meta name="description" content="${esc(pref.description)}"><meta property="og:image" content="${origin}/media/${imageAllowed(pref.image) ? pref.image : "hind-tractor-sunrise"}.webp">`,
         )
+        .replace('src="/media/hind-tractor-sunrise.webp"',()=>slides.length?'fetchpriority="high" src="/media/'+esc(slides[0].image)+'.webp"':'')
         .replace("__CATALOG__", () =>
           JSON.stringify({
             products,

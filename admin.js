@@ -70,20 +70,7 @@ const arrow =
 const btn = (title, attr = "", primary = false) =>
   `<button type="button" ${attr} class="${primary ? "primary" : ""}">${title}</button>`;
 const go = (k, title = label(k)) => btn(title, 'data-go="' + k + '"');
-el("aside").innerHTML =
-  go("overview") +
-  Object.entries(groups)
-    .map(
-      ([g, keys]) =>
-        `<details open><summary>${g}</summary>${keys
-          .split(" ")
-          .map((k) => go(k))
-          .join("")}</details>`,
-    )
-    .join("");
-const small = () => innerWidth <= 820;
-if (small()) document.body.classList.add("fold");
-el("#menu").onclick = () => document.body.classList.toggle("fold");
+installSidebar();
 let db,
   page,
   rows,

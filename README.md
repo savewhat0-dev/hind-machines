@@ -1,5 +1,7 @@
 # Hind Machines | Storefront and MIS release
 
+The UI source is organised under src. Node serves these modules through the established storefront and protected MIS asset routes. Run npm ci, npm run build, npm test and npm start with Node 24. See UI-UPGRADE.md for verification and deployment details.
+
 **Local candidate only. Keep COD_ENABLED=false until launch checks pass.**
 
 ## 1. Implemented
@@ -18,7 +20,7 @@ Node 24, single service, SQLite store.db with WAL, transactional order and inven
 
 ## 5. Access
 Use /admin/login. Run `npm run setup-owner` privately. Set ADMIN_USER and ADMIN_PASSWORD_HASH in Render, save the generated password in your password manager, then restart the service. Staff sign in with their ID and password. Customer Google sign-in uses GOOGLE_CLIENT_ID.
- 
+
 Staff use separate server sessions, fixed roles, session revocation, device and activity history. Share single-use invitation links privately within 24 hours. Customer sign-in uses separately configured Google or Verify services.
 
 ## 6. Verification
@@ -34,7 +36,7 @@ Use private environment settings. See .env.example for names.
 
 ## 8. Outstanding work
 Validate the 246 catalogue entries, rights to photographs and illustrations, prices, stock, business contacts, service areas, fees, returns and privacy policy. Set SERVICE_PINS to approved comma-separated six-digit PINs. Confirm COD_FEE, COD_LIMIT, shipping thresholds and TRANSIT_DAYS. Keep GST_INVOICES off until seller identity, address, state, GSTIN, HSN and rates are verified. Tax and profit views are operational estimates.
- 
+
 Partial or outstanding scope includes granular role editing, staff photos and automatic invitation emails, abandoned checkout recovery, rearrangeable dashboard widgets, advanced alerts, accounting reconciliation, automated replacements, cross-device cart synchronisation and deeper returning-visitor analytics. Validate access controls, consent, data retention and location accuracy before public use.
 
 Map sources include [Natural Earth](https://www.naturalearthdata.com/) and [DataMeet via geoBoundaries and GeoDataViewer](https://geodataviewer.com/datasets/boundaries/india-states-boundaries/) under [CC BY 2.5 India](https://creativecommons.org/licenses/by/2.5/in/). Boundaries simplified, coordinates rounded and labels normalised. The 36 Indian regions are for approximate lookup. Verify disputed boundaries and suitability for publication in India.
