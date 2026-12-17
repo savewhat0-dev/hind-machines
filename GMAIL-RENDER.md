@@ -2,7 +2,7 @@
 
 ## 1. Choose the sender
 
-Use a dedicated Gmail or Google Workspace mailbox that you control. Set GMAIL_SENDER to that mailbox address. ADMIN_EMAIL can be a separate mailbox that receives the staff code. Keep both mailboxes protected with Google's two-step verification.
+Use a dedicated Gmail or Google Workspace mailbox that you control. Set GMAIL_SENDER to that mailbox address. Protect the mailbox with two-step verification.
 
 ## 2. Authorize Gmail API sending
 
@@ -10,13 +10,13 @@ In Google Cloud, enable the Gmail API and configure OAuth for the sender. Author
 
 ## 3. Set the Render variables
 
-Add GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER to the service Environment. Remove the unused TWILIO variables, EMAIL_VERIFY_SID and STAFF_EMAIL_VERIFY_SID. Keep the existing owner hash, owner key hash, private portal slug and ADMIN_EMAIL. Keep GOOGLE_CLIENT_ID for storefront Google sign-in. That public client ID is for customer identity. It cannot authorize Gmail API sending on its own.
+Add GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER to the service Environment. Remove the unused TWILIO variables, EMAIL_VERIFY_SID and STAFF_EMAIL_VERIFY_SID. Keep GOOGLE_CLIENT_ID for storefront Google sign-in. That public client ID is for customer identity. It cannot authorize Gmail API sending on its own.
 
 Deploy the source to the connected Render service and preserve the existing database disk. Keep COD disabled for staging. Test sending and verifying codes from a separate browser. Credentials and refresh tokens belong in Render's environment settings.
 
 ## Behavior and verification
 
-- Staff email codes supplement the password, owner key and existing login lockout. Customer email and staff email codes use separate server scopes. A successful code is consumed. The code verifier is kept on the server.
+- Gmail codes apply only to customers. Staff sign in at /admin with their user ID and password.
 - The signed-in My Hub address contains a random per-session value. The customer cookie and server-side ownership checks still control access. Product pages remain public.
 - For optional mobile codes set MSG91_AUTH_KEY and MSG91_TEMPLATE_ID. See LOGIN-SETUP.md. The delivery form still collects a courier contact number.
 - The banner rotates automatically during normal viewing. It stops for reduced-motion preferences, hidden tabs and keyboard focus. Visible slide-change, pause and arrow buttons are removed.

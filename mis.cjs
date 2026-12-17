@@ -824,16 +824,6 @@ module.exports = ({
             staffCity(req),
           ),
         );
-      if (path === "/admin/verify-email") {
-        await commerce.verifyEmail(
-          req,
-          res,
-          await body(),
-          device(req),
-          staffCity(req),
-        );
-        return send({ ok: true });
-      }
       const actor = commerce.current(req),
         role = commerce.role(actor),
         owner = role === "Owner",

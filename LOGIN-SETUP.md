@@ -6,17 +6,19 @@
 2. In the existing Render service open Environment. Set PUBLIC_ORIGIN to https://hind-machines.onrender.com. Enter secret values only in Render. Never commit a filled-in .env file. Preserve the other business settings. Save and deploy.
 3. After deployment open https://hind-machines.onrender.com/login in a private window. The account window opens over the store. The address returns to / so closing and refreshing keeps the store open.
 
-## Private staff access
+## Admin sign-in
 
-Run `npm.cmd run setup-owner` privately in PowerShell from the folder with package.json. This creates NEW credentials on each run. Save the password, owner access key and full admin URL in a password manager. Replace ADMIN_PASSWORD_HASH, OWNER_ACCESS_KEY_HASH and STAFF_PORTAL_SLUG together in Render using the same run. Retire any credentials previously shared. Remove ADMIN_PASSWORD. Set ADMIN_USER to your chosen owner ID and ADMIN_EMAIL to your protected code inbox. Set up Gmail below. The command does not modify Render.
+Open [Hind Machines admin](https://hind-machines.onrender.com/admin) after deployment. Sign in with your admin user and password. No slug, access key or email code is required.
 
-The address is https://hind-machines.onrender.com/workspace-<STAFF_PORTAL_SLUG>/login with the 48 character value in place of the entire placeholder. /admin remains hidden. Sign in with the ID, password, owner key and email code. Three failed credential attempts can lock access for 24 hours. Customer Google and phone sign-in never open staff access.
+In Render → hind-machines → Environment, set ADMIN_USER and ADMIN_PASSWORD. Use a new unique password of 16–256 characters. Remove ADMIN_PASSWORD_HASH when choosing a new ADMIN_PASSWORD because the hash takes priority. If you already use a secure ADMIN_PASSWORD_HASH and know its password, you can keep the hash instead. Rotate any password shown in chat. Never put credentials in GitHub. The old STAFF_PORTAL_SLUG, OWNER_ACCESS_KEY_HASH and ADMIN_EMAIL are unused by staff login.
 
-## Email codes for customers and staff
+Save and deploy. The old private address retires and previous staff sessions expire. Three failed attempts lock new sign-ins for that account for 24 hours. Sign-in is password-only so protect the password with a password manager. Customer Google, email and SMS settings remain separate.
+
+## Customer email codes
 
 Enable Gmail API. Use a Web OAuth client with authorized redirect URI https://developers.google.com/oauthplayground and no trailing slash. In https://developers.google.com/oauthplayground select the gear, your own OAuth credentials, Offline and Consent Screen. Authorize only https://www.googleapis.com/auth/gmail.send with the sending mailbox. Exchange a fresh authorization code in Step 2. Skip Step 3. The server requests short-lived access tokens itself.
 
-Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER (the authorizing mailbox). Confirm production consent and verification requirements before relying on delivery. External testing refresh tokens for Gmail can expire in seven days. Test both mailboxes.
+Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER (the authorizing mailbox). Confirm production consent and verification requirements before relying on delivery. External testing refresh tokens for Gmail can expire in seven days. Test customer code delivery.
 
 ## Customer Google sign-in
 

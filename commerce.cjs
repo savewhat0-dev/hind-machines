@@ -1,16 +1,7 @@
 const crypto = require("node:crypto"),
   E = process.env;
 const derive = require("node:util").promisify(crypto.scrypt);
-module.exports = ({
-  get,
-  set,
-  sql,
-  token,
-  check,
-  live,
-  mailReady,
-  mailCodes,
-}) => {
+module.exports = ({ get, set, sql, token, check, live }) => {
   const access = require("./access.cjs")({
     get,
     set,
@@ -18,8 +9,6 @@ module.exports = ({
     token,
     check,
     live,
-    mailReady,
-    mailCodes,
   });
   const { accounts, role } = access;
   async function staff(b, actor, audit) {

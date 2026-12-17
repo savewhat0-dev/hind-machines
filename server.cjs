@@ -73,10 +73,12 @@ const rz = (path, data) =>
     ...(data ? { method: "POST", body: JSON.stringify(data) } : {}),
   });
 async function google(jwt) {
+  check(typeof jwt==="string" && jwt.length<=8192 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(jwt),"Invalid Google identity");
   const [h, p, s] = jwt.split("."),
     decode = (x) => JSON.parse(Buffer.from(x, "base64url")),
     header = decode(h),
     claims = decode(p);
+  check(header?.alg==="RS256" && typeof header.kid==="string" && typeof claims?.sub==="string" && claims.sub.length>0 && claims.sub.length<=255 && typeof claims.email==="string" && claims.email.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email) && Number.isSafeInteger(claims.exp),"Invalid Google identity");
   const { keys } = await provider("https://www.googleapis.com/oauth2/v3/certs");
   const key = keys.find((k) => k.kid === header.kid);
   check(
@@ -191,8 +193,6 @@ const commerce = require("./commerce.cjs")({
   token,
   check,
   live,
-  mailReady,
-  mailCodes,
 });
 const canOrder = !!orderConfig;
 const mis = require("./mis.cjs")({
@@ -382,6 +382,7 @@ module.exports = http
           );
           check(u.length <= 1, "Conflicting accounts");
           u = u[0];
+          check(!user || user.id===u?.id,"Sign out before switching Google accounts.");
           if (u && !u.sub) {
             check(
               user?.id === u.id,

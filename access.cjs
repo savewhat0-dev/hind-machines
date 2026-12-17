@@ -1,16 +1,7 @@
 const { portal } = require("./staff-config.cjs");
 const crypto = require("node:crypto");
 const E = process.env;
-module.exports = ({
-  get,
-  set,
-  sql,
-  check,
-  token,
-  live,
-  mailReady,
-  mailCodes,
-}) => {
+module.exports = ({ get, set, sql, check, token, live }) => {
   const accounts = () => get("staff-list") || [];
   const role = (name) =>
     !name
@@ -28,40 +19,38 @@ module.exports = ({
     ).run(new Date().toISOString(), actor, action, device, ref, detail);
   const stamp = (name) =>
     name === E.ADMIN_USER
-      ? hash(
-          "password-login:" +
-            (E.ADMIN_PASSWORD_HASH || E.ADMIN_PASSWORD || "") +
-            (E.OWNER_ACCESS_KEY_HASH || "") +
-            (portal || "") + ":" + (E.ADMIN_EMAIL || "").trim().toLowerCase(),
-        )
+      ? hash("owner-login-v2:" + ownerSecret)
       : get("version:" + name);
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const service = "staff";
-  const verifyStaff = live || mailReady;
-  const ownerEmail = E.ADMIN_EMAIL?.trim().toLowerCase();
-  const emailReady = !!(mailReady && emailPattern.test(ownerEmail || ""));
-  if (verifyStaff && !emailReady)
-    console.warn(
-      "Staff setup: configure ADMIN_EMAIL and the Gmail sender OAuth credentials.",
-    );
   function current(req) {
     const s = get(key(req));
-    return s &&
-      (!verifyStaff || (emailReady && s.emailVerified === true)) &&
+    return ready &&
+      s &&
+      s.authVersion === 2 &&
       s.until > Date.now() &&
       role(s.name) &&
       stamp(s.name) === s.version
       ? s.name
       : null;
   }
-  const ownerSecret = E.ADMIN_PASSWORD_HASH || "";
-  const hashed = /^[a-f0-9]{48}:[a-f0-9]{128}$/.test(ownerSecret);
-  const ready =
-    !!E.ADMIN_USER?.trim() &&
-    (hashed || (!live && !ownerSecret && E.ADMIN_PASSWORD?.length >= 16));
+  let ownerSecret = E.ADMIN_PASSWORD_HASH || "";
+  if (
+    !ownerSecret &&
+    E.ADMIN_PASSWORD?.trim().length >= 16 &&
+    E.ADMIN_PASSWORD.length <= 256
+  ) {
+    const salt = crypto.randomBytes(24).toString("hex");
+    ownerSecret =
+      salt +
+      ":" +
+      crypto.scryptSync(E.ADMIN_PASSWORD, salt, 64).toString("hex");
+  }
+  const ready = Boolean(
+    E.ADMIN_USER?.trim() && /^[a-f0-9]{48}:[a-f0-9]{128}$/.test(ownerSecret),
+  );
   if (!ready)
-    console.warn("Staff setup: configure ADMIN_USER, ADMIN_PASSWORD_HASH");
-  const ownerKey = E.OWNER_ACCESS_KEY_HASH || "";
+    console.warn(
+      "Staff setup: set ADMIN_USER and ADMIN_PASSWORD (16–256 characters) or ADMIN_PASSWORD_HASH.",
+    );
   const lockPeriod = 24 * 60 * 60 * 1000;
   const lockKey = (name) => "staff-lock:" + hash(name);
   const locked = (name) => (get(lockKey(name))?.until || 0) > Date.now();
@@ -92,11 +81,12 @@ module.exports = ({
   const derive = require("node:util").promisify(crypto.scrypt);
   async function login(req, res, b, device, city) {
     check(
-      portal &&
-        ready &&
-        (!live || /^[a-f0-9]{64}$/.test(ownerKey)) &&
-        (!verifyStaff || emailReady),
+      ready,
       "Staff sign-in is unavailable. Check the service configuration.",
+    );
+    check(
+      typeof b.name === "string" && b.name.length <= 100,
+      "Staff sign-in denied.",
     );
     const input = String(b.name || "")
       .trim()
@@ -125,41 +115,22 @@ module.exports = ({
       );
       throw Error("Staff sign-in denied.");
     }
-    const [salt, digest] =
-      owner && hashed
-        ? ownerSecret.split(":")
-        : [a?.salt || "unknown", a?.digest];
+    const [salt, digest] = owner
+      ? ownerSecret.split(":")
+      : [a?.salt || "unknown", a?.digest];
     const password =
       typeof b.password === "string" && b.password.length <= 256
         ? b.password
         : "";
     const version = stamp(name);
     const candidate = await derive(password, salt, 64);
-    const valid =
-      owner && !hashed
-        ? crypto.timingSafeEqual(
-            Buffer.from(hash(password)),
-            Buffer.from(hash(E.ADMIN_PASSWORD)),
-          )
-        : crypto.timingSafeEqual(
-            candidate,
-            digest ? Buffer.from(digest, "hex") : Buffer.alloc(64),
-          );
-    const accessKey =
-      typeof b.accessKey === "string" && b.accessKey.length <= 128
-        ? b.accessKey
-        : "";
-    const keyOkay =
-      !owner ||
-      !ownerKey ||
-      crypto.timingSafeEqual(
-        Buffer.from(hash(accessKey)),
-        Buffer.from(ownerKey.padEnd(64).slice(0, 64)),
-      );
+    const valid = crypto.timingSafeEqual(
+      candidate,
+      digest ? Buffer.from(digest, "hex") : Buffer.alloc(64),
+    );
     if (
       (name && locked(name)) ||
       !valid ||
-      !keyOkay ||
       !role(name) ||
       version !== stamp(name)
     ) {
@@ -167,96 +138,11 @@ module.exports = ({
       throw Error("Staff sign-in denied.");
     }
     set(bucket, 0);
-    if (!verifyStaff) {
-      set(lockKey(name), null);
-      openSession(req, res, name, version, device, false);
-      return { ok: true };
-    }
-    const email = owner ? ownerEmail : a.email?.trim().toLowerCase();
-    check(
-      emailPattern.test(email || ""),
-      "Ask the owner to configure your work email.",
-    );
-    const now = Date.now();
-    const destination = "staff-mail:" + hash(email);
-    const windowKey = "staff-mail-total:" + Math.floor(now / 60000);
-    check(
-      now - (get(destination)?.sent || 0) >= 30000 &&
-        (get(windowKey) || 0) < 15,
-      "Wait before requesting another email.",
-    );
-    const challenge = token();
-    const entry = {
-      name,
-      version,
-      email,
-      device,
-      sent: now,
-      tries: 0,
-      challenge: hash(challenge),
-    };
-    set(destination, entry);
-    set(windowKey, (get(windowKey) || 0) + 1);
-    const result = await mailCodes(
-      "Verifications",
-      { To: email, Channel: "email" },
-      service,
-    );
-    check(result.status === "pending", "Verification email could not be sent.");
-    check(get(destination)?.challenge===entry.challenge && !locked(name) && version===stamp(name),"Restart staff sign-in.");
-    set("staff-challenge:" + entry.challenge, email);
-    res.setHeader(
-      "Set-Cookie",
-      "hmstaffpending=" +
-        challenge +
-        "; HttpOnly; SameSite=Strict; Path=" +
-        portal +
-        "/verify-email; Max-Age=180" +
-        (live ? "; Secure" : ""),
-    );
-    return { emailRequired: true };
+    set(lockKey(name), null);
+    openSession(req, res, name, version, device);
+    return { ok: true };
   }
-  async function verifyEmail(req, res, b, device, city) {
-    const pending = req.headers.cookie?.match(
-      /(?:^|; *)hmstaffpending=([a-f0-9]{48})(?:;|$)/,
-    )?.[1];
-    check(verifyStaff && emailReady && pending, "Restart staff sign-in.");
-    const id = hash(pending),
-      index = "staff-challenge:" + id,
-      email = get(index);
-    const destination = "staff-mail:" + hash(email || ""),
-      entry = get(destination);
-    const valid = (current) =>
-      current?.challenge === id &&
-      Date.now() - current.sent < 180000 &&
-      !locked(current.name) &&
-      role(current.name) &&
-      current.version === stamp(current.name);
-    check(
-      valid(entry) && entry.tries < 3,
-      "Code expired or attempts exceeded. Restart staff sign-in.",
-    );
-    check(
-      typeof b.code === "string" && /^\d{6}$/.test(b.code),
-      "Enter the six-digit email code.",
-    );
-    set(destination, { ...entry, tries: entry.tries + 1 });
-    const result = await mailCodes(
-      "VerificationCheck",
-      { To: email, Code: b.code },
-      service,
-    );
-    if (result.status !== "approved" || !valid(get(destination))) {
-      failure(entry.name, device, city);
-      throw Error("Incorrect or expired email code.");
-    }
-    set(lockKey(entry.name), null);
-    set(destination, { sent: entry.sent });
-    set(index, null);
-    res.setHeader("Set-Cookie",["hmstaffpending=; HttpOnly; SameSite=Strict; Path="+portal+"/verify-email; Max-Age=0"+(live?"; Secure":"")]);
-    openSession(req, res, entry.name, entry.version, entry.device, true);
-  }
-  function openSession(req, res, name, version, device, emailVerified) {
+  function openSession(req, res, name, version, device) {
     const id = token(),
       now = Date.now();
     set(key(req), null);
@@ -264,7 +150,7 @@ module.exports = ({
       id: token().slice(0, 16),
       name,
       version,
-      emailVerified,
+      authVersion: 2,
       device,
       start: now,
       seen: now,
@@ -275,12 +161,12 @@ module.exports = ({
     record(name, "Signed in", device);
     res.setHeader(
       "Set-Cookie",
-      ["hmstaff=" +
+      "hmstaff=" +
         id +
         "; HttpOnly; SameSite=Strict; Path=" +
         portal +
         "; Max-Age=3600" +
-        (live ? "; Secure" : ""),...(res.getHeader("Set-Cookie")||[])],
+        (live ? "; Secure" : ""),
     );
   }
   function sessions() {
@@ -289,7 +175,7 @@ module.exports = ({
       .flatMap(({ k, v }) => {
         const s = JSON.parse(v);
         if (
-          (verifyStaff && (!emailReady || s.emailVerified !== true)) ||
+          s.authVersion !== 2 ||
           s.until <= Date.now() ||
           s.version !== stamp(s.name) ||
           !role(s.name)
@@ -365,7 +251,6 @@ module.exports = ({
     role,
     current,
     login,
-    verifyEmail,
     logout,
     sessions,
     presence,

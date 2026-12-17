@@ -3,9 +3,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core"),
   crypto = require("crypto"),
   assert = require("assert");
 const errors = [];
-const slug = crypto.randomBytes(24).toString("hex"),
-  portal = "/workspace-" + slug,
-  accessKey = crypto.randomBytes(24).toString("base64url");
+const portal = "/admin";
 const password = crypto.randomUUID(),
   base = "http://127.0.0.1:38193";
 const dir = fs.mkdtempSync(
@@ -13,14 +11,10 @@ const dir = fs.mkdtempSync(
 );
 Object.assign(process.env, {
   PORT: "38193",
-  STAFF_PORTAL_SLUG: slug,
-  OWNER_ACCESS_KEY_HASH: crypto
-    .createHash("sha256")
-    .update(accessKey)
-    .digest("hex"),
   PUBLIC_ORIGIN: base,
   RENDER: "",
   MODE: "",
+  GOOGLE_CLIENT_ID: "test-client",
   GMAIL_CLIENT_ID: "test",
   GMAIL_CLIENT_SECRET: "test",
   GMAIL_REFRESH_TOKEN: "test",
@@ -29,7 +23,7 @@ Object.assign(process.env, {
   ADMIN_USER: "Store",
   ADMIN_PASSWORD_HASH: "",
   ADMIN_PASSWORD: password,
-  ADMIN_EMAIL: "store@example.org",
+
   COD_ENABLED: "true",
   SERVICE_PINS: "110001",
   NOTIFY_URL: "",
@@ -70,16 +64,27 @@ const server = require("./server.cjs");
     await context.route("**/*", (r) =>
       r.request().url().startsWith(base) ? r.continue() : r.abort(),
     );
+    await context.route("https://accounts.google.com/gsi/client", (r) =>
+      r.fulfill({
+        contentType: "application/javascript",
+        body: 'window.google={accounts:{id:{initialize(o){if(o.client_id!=="test-client")throw Error("Wrong client")},renderButton(h,o){if(o.text==="continue_with")h.textContent="Continue with Google"}}}}',
+      }),
+    );
     const page = await context.newPage();
-    await page.goto(base + portal + "");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(base + portal);
+    assert.equal(await page.locator("form input").count(), 2);
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     await page.fill("[name=name]", "Store");
-    assert.equal((await context.request.get(base + "/admin")).status(), 404);
+    assert.equal(await page.locator("form input").count(), 2);
     await page.fill("[name=password]", password);
-    await page.fill("[name=accessKey]", accessKey);
     await page.click("button");
-    await page.locator("[name=code]").waitFor();
-    await page.fill("[name=code]", codes.get("store@example.org"));
-    await page.getByRole("button", { name: "Verify and sign in" }).click();
     await page.waitForSelector(".opsStrip");
     const res = await context.request.post(base + portal + "/change", {
       headers: { Origin: base },
@@ -125,13 +130,18 @@ const server = require("./server.cjs");
             document.querySelector(".lvtime")?.textContent,
           ]),
         );
-        if(name==="products"){
-          await page.locator(".priceTabs button").last().click({timeout:4000});
-          assert(await page.locator("#table .needsPrice").count()>0);
+        if (name === "products") {
+          await page
+            .locator(".priceTabs button")
+            .last()
+            .click({ timeout: 4000 });
+          assert((await page.locator("#table .needsPrice").count()) > 0);
           await page.locator(".priceTabs button").nth(1).click();
-          assert.equal(await page.locator("#table .needsPrice").count(),0);
-          assert(await page.locator("#table [data-open]").count()>0);
-          assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+          assert.equal(await page.locator("#table .needsPrice").count(), 0);
+          assert((await page.locator("#table [data-open]").count()) > 0);
+          assert(
+            await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+          );
         }
         if (name === "live") {
           await page
@@ -150,8 +160,10 @@ const server = require("./server.cjs");
           await page.screenshot({ path: dir + "/" + name + width + ".png" });
       }
       const direct = await context.newPage();
+      await direct.setViewportSize({ width, height: 900 });
       await direct.goto(base + "/login");
       await direct.waitForSelector("#member[open]", { timeout: 5000 });
+      await direct.getByText("Continue with Google", { exact: true }).waitFor();
       await direct.close();
       const store = await context.newPage();
       await store.setViewportSize({ width, height: 900 });

@@ -7,26 +7,32 @@
   ><link rel="stylesheet" href="/glass.css" />
   <body class="gateway">
     <main>
-      <div class="staffBrand"><img src="/hind-machines-logo.png" width="38" height="38" alt=""><strong>HIND<span>MACHINES</span></strong></div>
-      <h1>Staff sign in</h1>
+      <div class="staffBrand">
+        <img
+          src="/hind-machines-logo.png"
+          width="38"
+          height="38"
+          alt=""
+        /><strong>HIND<span>MACHINES</span></strong>
+      </div>
+      <h1>Admin sign in</h1>
       <form method="post">
         <label
-          >Staff ID<input
+          >Admin user<input
             required
             maxlength="100"
             name="name"
             autocomplete="username" /></label
         ><label
-          >Password<input
+          >Admin password<input
             type="password"
             required
             maxlength="256"
             name="password"
-            autocomplete="current-password" /></label
-        >
-        <label>Owner access key (owner only)<input name="accessKey" type="password" maxlength="128" autocomplete="off"></label>
+            autocomplete="current-password"
+        /></label>
         <p role="alert"></p>
-        <button>Continue</button>
+        <button>Sign in</button>
       </form>
     </main>
     <script src="/admin/login.js"></script>
