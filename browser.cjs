@@ -106,31 +106,30 @@ const server = require("./server.cjs");
     assert(res.ok());
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const name of [
-        "overview",
-        "inventory",
-        "sessions",
-        "history",
-        "orders",
-        "drafts",
-        "cod",
-        "staff",
-        "dashboard",
-        "reports",
-        "products",
-        "deliveries",
-        "pins",
-        "returns",
-        "categories",
-        "expenses",
-        "profit",
-        "taxes",
-        "notifications",
-        "integrations",
-        "live",
-      ]) {
-        await page.goto(base + portal + "#" + name);
-        await page.waitForTimeout(name === "live" ? 700 : 200);
+      for (const route of ["overview","live","history","dashboard","live","history"]) {
+        await page.evaluate(route => location.hash = route, route);
+        if (route === "live") await page.locator(".lvtime").waitFor();
+        else if (route === "history") {
+          await page.locator("#head h1").filter({hasText:"Activity history"}).waitFor();
+          await page.locator("#tools #search").waitFor();
+          assert.equal(await page.locator("#tools").count(),1);
+          assert(!/nullnull|Cannot set properties/.test(await page.locator("main").innerText()));
+        } else await page.locator("main > #tools").waitFor();
+      }
+      console.log("PASS Live View to Activity history",width);
+      const routes = await page.evaluate(() => [...document.querySelectorAll("aside button[data-go]")].map(b=>b.dataset.go));
+      assert(routes.length >= 40);
+      for (const name of routes) {
+        await page.evaluate(name => document.querySelector('aside button[data-go="'+name+'"]').click(),name);
+        await page.waitForFunction(name => location.hash === "#"+name &&
+          (name==="live" ? document.querySelector("#world") :
+            document.querySelector("#head h1")?.textContent.trim()===label(name) &&
+            !document.querySelector("#world")),name);
+        await page.locator("#out").waitFor();
+        const content=await page.locator("main").innerText();
+        assert(!/nullnull|Cannot (set|read) properties|undefined|NaN|Could not load/.test(content),name+" invalid content");
+        assert.equal(await page.locator("main > #tools").count(),1);
+        assert((await page.locator("#out").innerText()).trim().length>0,name+" blank");
         console.log(
           name,
           width,
@@ -171,6 +170,7 @@ const server = require("./server.cjs");
         if (["live", "overview"].includes(name))
           await page.screenshot({ path: dir + "/" + name + width + ".png" });
       }
+      console.log("PASS all sidebar routes",routes.length,width);
       const direct = await context.newPage();
       await direct.setViewportSize({ width, height: 900 });
       await direct.goto(base + "/login");
