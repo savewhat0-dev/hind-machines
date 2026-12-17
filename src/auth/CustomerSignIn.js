@@ -33,7 +33,15 @@ function installCustomerSignIn() {
     announce(account ? "Signed in" : "Signed out");
   }
   async function googleButton() {
-    if (!config.client) return;
+    if (!config.client) {
+      if(mode==="login"){
+        const notice=document.createElement("span");
+        notice.className="google-unavailable";
+        notice.textContent="Google sign-in unavailable";
+        links.append(notice);
+      }
+      return;
+    }
     const holder = document.createElement("div");
     holder.className = "google-option";
     if (mode === "login" && (config.sms || config.emailOTP)) {

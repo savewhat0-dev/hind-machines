@@ -1,3 +1,12 @@
+(() => {
+ const intro=document.querySelector("dialog.opening");
+ if(!intro)return;
+ const finish=()=>intro.remove();
+ if(location.hash || matchMedia("(prefers-reduced-motion: reduce)").matches) return finish();
+ intro.addEventListener("animationend",e=>{if(e.animationName==="release")finish()});
+ for(const type of ["pointerdown","keydown","wheel"])window.addEventListener(type,finish,{once:true,passive:true});
+ setTimeout(finish,2000);
+})();
 const store = JSON.parse(document.querySelector("#catalog-data").textContent);
 const catalog = store.products;
 const find = (selector) => document.querySelector(selector);
@@ -10,6 +19,7 @@ const money = new Intl.NumberFormat("en-IN", {
   currency: "INR",
   maximumFractionDigits: 0,
 });
+const priceLabel = p => (p.price ?? p.displayPrice) == null ? "Price on request" : money.format(p.price ?? p.displayPrice);
 const read = (key) => {
   try {
     return JSON.parse(localStorage.getItem(key)) || {};
@@ -365,12 +375,12 @@ function filteredProducts() {
   const sort = find("#sort").value;
   if (sort === "low")
     matches.sort(
-      (first, second) => (first.price ?? first.displayPrice) - (second.price ?? second.displayPrice),
+      (first, second) => (first.price ?? first.displayPrice ?? Infinity) - (second.price ?? second.displayPrice ?? Infinity),
     );
   if (sort === "high")
     matches.sort(
       (first, second) =>
-        (second.price ?? second.displayPrice) - (first.price ?? first.displayPrice),
+        (second.price ?? second.displayPrice ?? -Infinity) - (first.price ?? first.displayPrice ?? -Infinity),
     );
   if (sort === "rating")
     matches.sort((first, second) => second.rating - first.rating);
@@ -463,9 +473,7 @@ function renderProducts(animate = false, keepPage = false) {
             product.specs.map((spec) => "<span>" + spec + "</span>").join("") +
             "</div>" +
             '<div class="price">' +
-            (product.price === null
-              ? money.format(product.displayPrice)
-              : money.format(product.price)) +
+            priceLabel(product) +
             (product.oldPrice
               ? "<del>" + money.format(product.oldPrice) + "</del>"
               : "") +
@@ -987,9 +995,7 @@ function showCompare() {
             '" alt=""><h3>' +
             product.name +
             "</h3><strong>" +
-            (product.price === null
-              ? money.format(product.displayPrice)
-              : money.format(product.price)) +
+            priceLabel(product) +
             "</strong><p>" +
             (product.fuel || "Fuel type not specified") +
             "</p><p>" +
@@ -1035,9 +1041,7 @@ function renderRecent() {
         '" alt=""><span>' +
         product.name +
         "</span><strong>" +
-        (product.price === null
-          ? money.format(product.displayPrice)
-          : money.format(product.price)) +
+        priceLabel(product) +
         "</strong></button>",
     )
     .join("");
@@ -1131,15 +1135,6 @@ find("#help-form").addEventListener("submit", (event) => {
   helpEmail.focus();
 });
 
-// Published pages (privacy policy, terms, returns) are edited in admin → Pages and linked in the footer.
-find(".footer-bottom").append(
-  ...(store.pages || []).map((p) =>
-    Object.assign(document.createElement("a"), {
-      href: "/pages/" + p.slug,
-      textContent: p.title,
-    }),
-  ),
-);
 renderProducts(page === "products");
 updateCart();
 renderRecent();
@@ -1449,7 +1444,7 @@ async function payServer(d, rows, total) {
               '</strong></button><button class="forget" aria-label="Remove from wishlist">' +
               icon(heart) +
               "</button><span>" +
-              (p.price === null ? money.format(p.displayPrice) : money.format(p.price)) +
+              priceLabel(p) +
               "</span>" +
               (p.price === null
                 ? ""
@@ -1589,10 +1584,10 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
  <a class="store-link" href="${p.brand ? "?page=products&brand=" + encodeURIComponent(p.brand) + "#catalog" : cat}">${p.brand ? "Visit the " + p.brand + " store" : "Explore " + p.category} ${icon('<path d="M9 6l6 6-6 6"/>')}</a>
  <h1>${p.name}</h1>
  <a href="#feedback" id="item-rating"></a>
- <div class="item-price"><b>${money.format(p.price ?? p.displayPrice)}</b> ${p.oldPrice ? "<del>" + money.format(p.oldPrice) + "</del> <strong>" + p.discount + "</strong>" : ""}</div>
+ <div class="item-price"><b>${priceLabel(p)}</b> ${p.oldPrice ? "<del>" + money.format(p.oldPrice) + "</del> <strong>" + p.discount + "</strong>" : ""}</div>
  <div class="item-availability">${p.dispatch}</div>
  <h2>Key features</h2><ul class="item-specs">${[...new Set([...p.specs, p.fuel].filter(Boolean))].map((s) => "<li>" + s + "</li>").join("")}</ul>
- <div class="item-actions">${price ? `<button id="item-add">${cartIcon} Add to cart</button><button id="item-buy">Buy now ${icon('<path d="M3 12h17m-6-6 6 6-6 6"/>')}</button>` : ""}</div>
+ <div class="item-actions">${price ? `<button id="item-add">${cartIcon} Add to cart</button><button id="item-buy">Buy now ${icon('<path d="M3 12h17m-6-6 6 6-6 6"/>')}</button>` : !p.displayPrice ? `<a class="primary" href="?page=help&model=${encodeURIComponent(p.name)}#enquire">Enquire about price</a>` : ""}</div>
  <div class="item-delivery"><h2>${truck} Delivery details</h2>
  <form id="item-pin"><input aria-label="Delivery PIN code" inputmode="numeric" pattern="[1-9][0-9]{5}" required maxlength="6" placeholder="6-digit PIN code" title="Enter a valid six-digit Indian PIN code"><button>Use PIN</button></form>
  <p id="pin-note" role="status">The seller confirms delivery dates and charges for your PIN code.</p></div>
@@ -1602,7 +1597,7 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
  <div><strong>Need a spare part?</strong><p><a href="?page=help&topic=parts&model=${encodeURIComponent(p.name)}#enquire">Ask about compatibility</a> before ordering.</p></div>
  <div><strong>Order support</strong><p><a href="?page=help&topic=track#enquire">Track an order</a> using your seller reference.</p></div></section>
  <section class="similar"><div class="item-heading"><h2>Similar products</h2><a href="${cat}">View all</a></div>
- <div class="other-items">${similar.map((i) => `<a href="?page=products&item=${i.id}"><img loading="lazy" alt="" src="${i.image}"><strong>${i.name}</strong><span>${money.format(i.price ?? i.displayPrice)}</span></a>`).join("")}</div></section>
+ <div class="other-items">${similar.map((i) => `<a href="?page=products&item=${i.id}"><img loading="lazy" alt="" src="${i.image}"><strong>${i.name}</strong><span>${priceLabel(i)}</span></a>`).join("")}</div></section>
  <section id="feedback"><div class="item-heading"><h2>Ratings &amp; reviews</h2><button id="write">Write a review</button></div>
  <div class="feedback-grid"><div id="review-score"></div><div id="comments"></div></div></section>`;
   root.querySelector("#enlarge img").alt = p.name;

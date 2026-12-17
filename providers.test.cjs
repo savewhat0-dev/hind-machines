@@ -19,7 +19,6 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     COD_ENABLED: "true",
     SERVICE_PINS: "110001",
     ADMIN_USER: "owner",
-    ADMIN_EMAIL: "Owner@Example.org",
     ADMIN_PASSWORD: "",
 
     ADMIN_PASSWORD_HASH:
@@ -114,27 +113,23 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   }
   const user = { phone: "9876543210", email: "tester@example.org" };
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const googleToken = (email, sub) => {
-    const payload =
-      encode({ kid: "test", alg: "RS256" }) +
-      "." +
-      encode({
-        iss: "accounts.google.com",
-        aud: "local",
-        sub,
-        email,
-        email_verified: true,
-        exp: Math.floor(Date.now() / 1000) + 60,
-      });
-    return (
-      payload +
-      "." +
-      crypto
-        .sign("RSA-SHA256", Buffer.from(payload), privateKey)
-        .toString("base64url")
-    );
-  };
-  const credential = googleToken(user.email, "sample");
+  const payload =
+    encode({ kid: "test", alg: "RS256" }) +
+    "." +
+    encode({
+      iss: "accounts.google.com",
+      aud: "local",
+      sub: "sample",
+      email: user.email,
+      email_verified: true,
+      exp: Math.floor(Date.now() / 1000) + 60,
+    });
+  const credential =
+    payload +
+    "." +
+    crypto
+      .sign("RSA-SHA256", Buffer.from(payload), privateKey)
+      .toString("base64url");
   await api("google", { credential: credential + ".extra" }, 400);
   await api(
     "google",
@@ -179,22 +174,9 @@ test("provider contracts with local doubles, no external calls", async (t) => {
       .status,
     401,
   );
-  // Password alone never opens a staff session: the Google step must follow.
-  await api("admin/google", { credential: googleToken("owner@example.org", "o") }, 400);
   assert.deepEqual(await api("admin/sign-in", { name: "owner", password }), {
-    google: "local",
+    ok: true,
   });
-  assert.match(cookie, /^hmstaffstep=/);
-  const step = cookie;
-  assert.equal(
-    (await fetchLocal(origin + portal + "/data", { headers: { cookie } })).status,
-    401,
-  );
-  await api("admin/google", { credential }, 400); // a different Google account
-  cookie = step;
-  await api("admin/google", { credential: googleToken("owner@example.org", "o") }, 400); // step is single use
-  await api("admin/sign-in", { name: "owner", password });
-  await api("admin/google", { credential: googleToken("owner@example.org", "o") });
   assert.match(cookie, /^hmstaff=/);
   assert.equal(codes.size, 0);
   const staff = cookie,
@@ -299,15 +281,6 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   const loginPage = await fetchLocal(origin + portal + "/login");
   assert.equal(loginPage.status, 200);
   assert.match(loginPage.headers.get("x-robots-tag"), /noindex/);
-  assert.equal(loginPage.headers.get("referrer-policy"), "strict-origin");
-  assert.match(
-    loginPage.headers.get("content-security-policy"),
-    /script-src 'self' https:\/\/accounts\.google\.com\/gsi\/client;/,
-  );
-  assert.equal(
-    (await fetchLocal(origin + portal + "/data")).headers.get("referrer-policy"),
-    "no-referrer",
-  );
   assert((await loginPage.text()).includes(portal + "/login.js"));
   const credentials = {
     name: "owner",
@@ -363,18 +336,13 @@ test("provider contracts with local doubles, no external calls", async (t) => {
 
 test("private staff sessions are revoked on owner key rotation",async(t)=>{
  const salt=crypto.randomBytes(24).toString("hex"),password=crypto.randomUUID();
- const keys=["ADMIN_USER","ADMIN_EMAIL","GOOGLE_CLIENT_ID","ADMIN_PASSWORD_HASH","OWNER_ACCESS_KEY_HASH","STAFF_PORTAL_SLUG"];const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));process.env.STAFF_PORTAL_SLUG=crypto.randomBytes(24).toString("hex");
+ const keys=["ADMIN_USER","ADMIN_PASSWORD_HASH","OWNER_ACCESS_KEY_HASH","STAFF_PORTAL_SLUG"];const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));process.env.STAFF_PORTAL_SLUG=crypto.randomBytes(24).toString("hex");
  t.after(()=>{for(const k of keys)if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];});
- const g=require("./tests/google-double.cjs")("rotation"),realFetch=global.fetch;
- global.fetch=async()=>Response.json({keys:[g.jwk]});t.after(()=>{global.fetch=realFetch});
- Object.assign(process.env,{ADMIN_USER:"rotation-test",ADMIN_EMAIL:"rotation@example.org",GOOGLE_CLIENT_ID:"rotation",ADMIN_PASSWORD_HASH:salt+":"+crypto.scryptSync(password,salt,64).toString("hex"),OWNER_ACCESS_KEY_HASH:crypto.randomBytes(32).toString("hex")});
+ Object.assign(process.env,{ADMIN_USER:"rotation-test",ADMIN_PASSWORD_HASH:salt+":"+crypto.scryptSync(password,salt,64).toString("hex"),OWNER_ACCESS_KEY_HASH:crypto.randomBytes(32).toString("hex")});
  const kv=new Map();
  const loadAccess=()=>require("./access.cjs")({get:k=>kv.get(k),set:(k,v)=>kv.set(k,v),sql:()=>({run(){}}),check:assert.ok,token:()=>crypto.randomBytes(24).toString("hex"),live:true});
  const first=loadAccess(),req={headers:{}};
- const res={setHeader(k,v){assert.match(v,/; Secure/);req.headers.cookie=v.split(";")[0]}};
- await first.login(req,res,{name:"rotation-test",password},"test","test");
- assert.equal(first.current(req),null);
- await first.google(req,res,{credential:g.sign("rotation@example.org")},"test","test");
+ await first.login(req,{setHeader(k,v){assert.match(v,/; Secure/);req.headers.cookie=v.split(";")[0]}},{name:"rotation-test",password},"test","test");
  assert.equal(first.current(req),"rotation-test");
  process.env.OWNER_ACCESS_KEY_HASH=crypto.randomBytes(32).toString("hex");
  assert.equal(loadAccess().current(req),null);

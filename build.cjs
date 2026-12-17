@@ -29,7 +29,6 @@ if (fs.existsSync(pack)) {
 }
 for (const f of [
   "access.cjs",
-  "google-id.cjs",
   "email-codes.cjs",
   "staff-config.cjs",
   "backup.cjs",

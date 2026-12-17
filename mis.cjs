@@ -197,11 +197,12 @@ module.exports = ({
     );
   const event = (kind, source = "") =>
     sql("insert into activity values(?,?,?)").run(now(), kind, source);
-  const listed = (p) => !p.hidden && Number.isSafeInteger(p.price) && p.price > 0;
+  const listed = (p) => !p.hidden;
+  const priced = (p) => listed(p) && Number.isSafeInteger(p.price) && p.price > 0;
   const inventory = () =>
     Object.fromEntries(
       read()
-        .products.filter(listed)
+        .products.filter(priced)
         .map((p) => [
           p.id,
           {
@@ -309,7 +310,7 @@ module.exports = ({
         );
       for (const l of o.lines) {
         const p = find(s.products, l.id);
-        check(listed(p) && p.price === l.price, "Product changed");
+        check(priced(p) && p.price === l.price, "Product changed");
         Object.assign(l, {
           sku: p.sku,
           name: p.name,
@@ -800,15 +801,11 @@ module.exports = ({
       return JSON.parse(raw);
     }
     if (privatePath) {
-      // Only the sign-in page loads Google's button. It sends Google the bare origin, never the private path.
-      const signIn = path === "/admin/login";
       res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
-      res.setHeader("Referrer-Policy", signIn ? "strict-origin" : "no-referrer");
+      res.setHeader("Referrer-Policy", "no-referrer");
       res.setHeader(
         "Content-Security-Policy",
-        signIn
-          ? "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-          : "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       );
       res.setHeader("X-Frame-Options", "DENY");
       if (path === "/admin/login" && req.method === "GET")
@@ -818,9 +815,9 @@ module.exports = ({
         await commerce.accept(await body(), audit);
         return send({ ok: true });
       }
-      if (path === "/admin/sign-in" || path === "/admin/google")
+      if (path === "/admin/sign-in")
         return send(
-          await commerce[path === "/admin/google" ? "google" : "login"](
+          await commerce.login(
             req,
             res,
             await body(),
@@ -1429,7 +1426,7 @@ module.exports = ({
         p.reviews = stats?.reviews || 0;
         if (!p.price) {
           p.stock = p.availability = "Unavailable";
-          p.dispatch = "Price unavailable";
+          p.dispatch = "Contact us for availability";
         }
         if (p.price) {
           if (!p.dispatch || p.dispatch.includes("on request"))
@@ -1455,8 +1452,9 @@ module.exports = ({
       .filter((x) => !x.disabled && allowed(x.product) && imageAllowed(x.image))
       .sort((a, b) => a.position - b.position);
     const pref = s.preferences[0];
+    const intro = path === "/" && !params.size ? '<dialog open class="opening" aria-hidden="true" inert><div class="ignite"><img src="/hind-machines-logo.png" alt="" width="92" height="92" fetchpriority="high"><b>HIND <span>MACHINES</span></b></div></dialog>' : "";
     return send(
-      html
+      html.replace('<a class="skip"',intro+'<a class="skip"')
         .replace(
           '<body data-page="home">',
           '<body data-page="' +

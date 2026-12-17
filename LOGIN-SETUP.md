@@ -8,17 +8,11 @@
 
 ## Admin sign-in
 
-The admin has three locks, all checked on the server:
+Keep ADMIN_USER, ADMIN_PASSWORD_HASH, OWNER_ACCESS_KEY_HASH and STAFF_PORTAL_SLUG in Render. Keep their existing values if they are private. ADMIN_PASSWORD is ignored. Do not put any credentials in GitHub.
 
-1. **Private link.** Open https://hind-machines.onrender.com/workspace-<STAFF_PORTAL_SLUG>/login using the 48-character slug in Render. Bookmark it privately. Public /admin, /admin/login and any wrong /workspace-… address return 404, and search engines are told not to index it. The link only hides the door; it is not the lock.
-2. **Password.** Your admin user and the original password behind ADMIN_PASSWORD_HASH. Never type a hash into the form.
-3. **Google account.** After the password, press Continue with Google and pick the account set in ADMIN_EMAIL. Any other Google account is refused and counts as a failed attempt. Turn on 2-Step Verification for that Google account.
+Open https://hind-machines.onrender.com/workspace-<STAFF_PORTAL_SLUG>/login using the 48-character slug already in Render. Bookmark it privately. Public /admin and /admin/login return 404. The two fields take your admin username and the original password associated with ADMIN_PASSWORD_HASH. Never type a hash into the login form.
 
-Render settings: ADMIN_USER, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, OWNER_ACCESS_KEY_HASH, STAFF_PORTAL_SLUG and GOOGLE_CLIENT_ID. Staff sign-in stays switched off until all six are set. Keep their existing values if they are private. ADMIN_PASSWORD is ignored. Do not put any credentials in GitHub.
-
-Invited staff use their staff ID, their password, then Google with the work email on their staff profile (it must be a Google account). The owner can change that email under Staff → Update profile.
-
-Changing the owner key hash or the slug signs everyone out. Changing ADMIN_EMAIL or the password hash signs the owner out. Three failed attempts (wrong password or wrong Google account) lock new sign-ins for that ID for 24 hours. Every sign-in, failure and lock is in History.
+Changing the owner key hash or slug invalidates existing staff sessions. The key hash is a session setting, not a second authentication factor. No access key or OTP is requested. Three failed attempts lock new sign-ins for that account for 24 hours. Customer Google, email and SMS settings remain separate.
 
 Only for initial setup or rotation, run npm.cmd run setup-owner privately. It generates a fresh password, its hash, an owner key hash and a private slug. It does not change Render. To change only a compromised password, update just ADMIN_PASSWORD_HASH and store the matching password in your password manager. Rotate any exposed credentials and URLs before deployment.
 
@@ -30,7 +24,7 @@ Set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER (
 
 ## Customer Google sign-in
 
-Use a separate Google Web application client. Under Authorized JavaScript origins enter https://hind-machines.onrender.com without a path (add any custom domain too). Set GOOGLE_CLIENT_ID to that client ID. The same client serves the admin Google step, because the private admin link is on the same origin. The Google button uses a browser callback. No Playground redirect is needed on this client. For an existing email account, sign in by email first and link Google from Profile.
+Use a separate Google Web application client. Under Authorized JavaScript origins enter https://hind-machines.onrender.com without a path. Set GOOGLE_CLIENT_ID to that client ID. The Google button uses a browser callback. No Playground redirect is needed on this client. For an existing email account, sign in by email first and link Google from Profile.
 
 ## Optional mobile OTP
 
@@ -42,9 +36,8 @@ First sign in by email or Google, open Profile and select Verify mobile. Verify 
 
 - Staff UI and authorization use login.html, login.js, staff-config.cjs, access.cjs, mis.cjs, admin.html and admin.js.
 - Customer sign-in uses src/auth/CustomerSignIn.js, store.js, server.cjs, identity.cjs and phone-login.cjs.
-- Both Google sign-ins verify tokens with google-id.cjs.
-- Both use email-codes.cjs. Deploy the entire folder together.
+- Customer email verification uses email-codes.cjs. Deploy the entire folder together.
 
 ## Product visibility
 
-In Products choose Needs price, then Edit. Enter the approved selling price in whole rupees. Save with Hidden unchecked to list it. Stock is managed separately under Inventory. An out-of-stock item retains its price but cannot be purchased. Clear the selling price or check Hidden to remove the listing without deleting the record.
+In Products choose Needs price, then Edit. Enter the approved selling price in whole rupees. Save with Hidden unchecked to list it. Stock is managed separately under Inventory. An out-of-stock item retains its price but cannot be purchased. Clearing the price keeps the listing visible for enquiries. Check Hidden to unlist it without deleting the record. On a fresh database, all 246 products start with zero stock. Enter verified stock counts before taking orders. Existing inventory and manually hidden products are preserved.

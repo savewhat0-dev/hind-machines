@@ -17,9 +17,6 @@ console.log(
 );
 console.log("STAFF_PORTAL_SLUG=" + slug);
 console.log(
-  "Also set ADMIN_EMAIL to the owner's Google account and keep GOOGLE_CLIENT_ID set.",
-);
-console.log(
   "Private login: https://hind-machines.onrender.com/workspace-" +
     slug +
     "/login",

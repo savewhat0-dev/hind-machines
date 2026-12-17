@@ -11,15 +11,10 @@ const port = 32000 + Math.floor(Math.random() * 9000),
   origin = "http://localhost:" + port;
 const staff = "",
   viewer = "";
-const google = require("./tests/google-double.cjs")("local-client");
 test("store and staff integration", async (t) => {
   const child = require("child_process").fork(__dirname + "/server.cjs", [], {
     silent: true,
-    execArgv: ["--require", __dirname + "/tests/google-double.cjs"],
     env: {
-      TEST_GOOGLE_JWK: JSON.stringify(google.jwk),
-      GOOGLE_CLIENT_ID: "local-client",
-      ADMIN_EMAIL: "owner@example.org",
       PATH: process.env.PATH,
       PORT: port,
       DATA_DIR: dir,
@@ -88,8 +83,6 @@ test("store and staff integration", async (t) => {
   };
   await req("/admin/sign-in", { ...login, password: "bad" }, "", 400);
   await req("/admin/sign-in", login);
-  await req("/admin/data", undefined, "", 401);
-  await req("/admin/google", { credential: google.sign("owner@example.org") });
   assert(!(await req("/")).includes("Staff sign"));
   assert.equal((await req("/session", {})).staff, undefined);
   await req("/send", {}, "", 400);
@@ -100,14 +93,20 @@ test("store and staff integration", async (t) => {
   const listed = async () =>
     JSON.parse((await req("/")).match(/id="catalog-data">([^<]+)</)[1])
       .products;
-  assert.equal((await listed()).length, 8);
+  assert.equal((await listed()).length, 246);
   const unpriced = s.products[8];
-  await req("/?page=products&item=9", undefined, "", 302);
-  await req(unpriced.image, undefined, "", 404);
+  await req("/?page=products&item=9", undefined, "", 200);
+  for(const product of await listed()){
+  const response=await fetch(origin+product.image);
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("content-type"),/image\/webp/);
+  assert((await response.arrayBuffer()).byteLength>0);
+}
+  assert.equal((await listed()).filter(p=>p.price??p.displayPrice).length,8);
   await change("products", "Save", { ...unpriced, price: 1234 }, 9);
   assert.equal((await listed()).find((x) => x.id === 9).displayPrice, 1234);
   await change("products", "Save", { ...unpriced, price: "" }, 9);
-  assert.equal((await listed()).length, 8);
+  assert.equal((await listed()).length, 246);
   assert.equal((await db()).products.length, 246);
   const p = s.products[0];
   await change("products", "Save", { ...p, hidden: true }, 1);
@@ -233,7 +232,6 @@ test("store and staff integration", async (t) => {
     role: "Finance Manager",
     password: other,
     name: "Stock",
-    email: "stock@example.org",
     mfa: secret,
   });
   cookie = "";
@@ -241,7 +239,6 @@ test("store and staff integration", async (t) => {
     name: "Stock",
     password: other,
   });
-  await req("/admin/google", { credential: google.sign("stock@example.org") });
   const limited = await db();
   assert.equal(limited.customers.length, 0);
   assert(

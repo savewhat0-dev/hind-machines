@@ -1,6 +1,5 @@
 const { portal } = require("./staff-config.cjs");
 const crypto = require("node:crypto");
-const verifyGoogle = require("./google-id.cjs");
 const E = process.env;
 module.exports = ({ get, set, sql, check, token, live }) => {
   const accounts = () => get("staff-list") || [];
@@ -20,46 +19,32 @@ module.exports = ({ get, set, sql, check, token, live }) => {
     ).run(new Date().toISOString(), actor, action, device, ref, detail);
   const ownerSecret = E.ADMIN_PASSWORD_HASH || "";
   const keyHash = E.OWNER_ACCESS_KEY_HASH || "";
-  const ownerEmail = (E.ADMIN_EMAIL || "").trim().toLowerCase();
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const ready = Boolean(
     portal &&
     E.ADMIN_USER?.trim() &&
     /^[a-f0-9]{48}:[a-f0-9]{128}$/.test(ownerSecret) &&
-    /^[a-f0-9]{64}$/.test(keyHash) &&
-    emailPattern.test(ownerEmail) &&
-    E.GOOGLE_CLIENT_ID,
+    /^[a-f0-9]{64}$/.test(keyHash),
   );
   if (!ready)
     console.warn(
-      "Staff setup: check ADMIN_USER, ADMIN_PASSWORD_HASH, ADMIN_EMAIL, GOOGLE_CLIENT_ID, OWNER_ACCESS_KEY_HASH and STAFF_PORTAL_SLUG.",
+      "Staff setup: check ADMIN_USER, ADMIN_PASSWORD_HASH, OWNER_ACCESS_KEY_HASH and STAFF_PORTAL_SLUG.",
     );
-  // The Google account each staff ID must confirm with after the password.
-  const googleEmail = (name) =>
-    (name === E.ADMIN_USER
-      ? ownerEmail
-      : accounts().find((a) => a.name === name)?.email || ""
-    )
-      .trim()
-      .toLowerCase();
-  // Bind sessions to the private portal, owner key rotation and the owner's Google email.
+  // Bind sessions to the private portal and owner key rotation. This is not a second login factor.
   const stamp = (name) =>
     hash(
       JSON.stringify([
-        "staff-v4",
+        "staff-v3",
         portal,
         keyHash,
         name,
-        name === E.ADMIN_USER
-          ? ownerSecret + ownerEmail
-          : get("version:" + name),
+        name === E.ADMIN_USER ? ownerSecret : get("version:" + name),
       ]),
     );
   function current(req) {
     const s = get(key(req));
     return ready &&
       s &&
-      s.authVersion === 4 &&
+      s.authVersion === 3 &&
       s.until > Date.now() &&
       role(s.name) &&
       stamp(s.name) === s.version
@@ -153,55 +138,8 @@ module.exports = ({ get, set, sql, check, token, live }) => {
       throw Error("Staff sign-in denied.");
     }
     set(bucket, 0);
-    // Password is right. The session opens only after the Google step below.
-    const step = token();
-    set("staff-step:" + hash(step), {
-      name,
-      version,
-      until: Date.now() + 300000,
-    });
-    res.setHeader(
-      "Set-Cookie",
-      "hmstaffstep=" +
-        step +
-        "; HttpOnly; SameSite=Strict; Path=" +
-        portal +
-        "; Max-Age=300" +
-        (live ? "; Secure" : ""),
-    );
-    return { google: E.GOOGLE_CLIENT_ID };
-  }
-  async function google(req, res, b, device, city) {
-    check(
-      ready,
-      "Staff sign-in is unavailable. Check the service configuration.",
-    );
-    const step = req.headers.cookie?.match(
-        /(?:^|; *)hmstaffstep=([a-f0-9]{48})(?:;|$)/,
-      )?.[1],
-      stepKey = "staff-step:" + hash(step || ""),
-      p = get(stepKey);
-    set(stepKey, null); // single use
-    check(
-      step &&
-        p?.until > Date.now() &&
-        role(p.name) &&
-        !locked(p.name) &&
-        p.version === stamp(p.name),
-      "Sign-in expired. Enter your password again.",
-    );
-    const expected = googleEmail(p.name);
-    check(
-      emailPattern.test(expected),
-      "Ask the owner to add your Google work email to your staff profile.",
-    );
-    const g = await verifyGoogle(b.credential, E.GOOGLE_CLIENT_ID, check);
-    if (g.email.toLowerCase() !== expected) {
-      failure(p.name, device, city);
-      throw Error("Use the Google account registered for this staff ID.");
-    }
-    set(lockKey(p.name), null);
-    openSession(req, res, p.name, p.version, device);
+    set(lockKey(name), null);
+    openSession(req, res, name, version, device);
     return { ok: true };
   }
   function openSession(req, res, name, version, device) {
@@ -212,7 +150,7 @@ module.exports = ({ get, set, sql, check, token, live }) => {
       id: token().slice(0, 16),
       name,
       version,
-      authVersion: 4,
+      authVersion: 3,
       device,
       start: now,
       seen: now,
@@ -237,7 +175,7 @@ module.exports = ({ get, set, sql, check, token, live }) => {
       .flatMap(({ k, v }) => {
         const s = JSON.parse(v);
         if (
-          s.authVersion !== 4 ||
+          s.authVersion !== 3 ||
           s.until <= Date.now() ||
           s.version !== stamp(s.name) ||
           !role(s.name)
@@ -313,7 +251,6 @@ module.exports = ({ get, set, sql, check, token, live }) => {
     role,
     current,
     login,
-    google,
     logout,
     sessions,
     presence,

@@ -1385,7 +1385,7 @@ function cell(r, k) {
   if (k === "at") return esc(new Date(r.at).toLocaleString("en-IN"));
   const v = r[k];
   if(k==="price" && !v && page==="products")return '<span class="needsPrice">Needs price</span>';
- if(k==="hidden" && !v && !r.price && page==="products")return "Off store";
+ if(k==="hidden" && !v && !r.price && page==="products")return "Listed · enquiry only";
   if (v == null) return "—";
   if (["price", "balance", "amount", "total", "spend", "value"].includes(k))
     return money(v);
@@ -1656,7 +1656,7 @@ function groupFields(t) {
         control.placeholder = key==="price"?"Enter selling price":"Optional";
         if(key==="price"){
           const hint=document.createElement("small");
-          hint.textContent="Leave blank to keep this item off the store.";
+          hint.textContent="Leave blank for enquiries only. Use Hidden to remove the listing.";
           f.append(hint);
         }
       }

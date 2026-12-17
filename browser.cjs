@@ -171,6 +171,18 @@ const server = require("./server.cjs");
       await direct.waitForSelector("#member[open]", { timeout: 5000 });
       await direct.getByText("Continue with Google", { exact: true }).waitFor();
       await direct.close();
+      const demo=await context.newPage();
+      await demo.setViewportSize({width,height:900});
+      await demo.emulateMedia({reducedMotion:"no-preference"});
+      await demo.goto(base,{waitUntil:"domcontentloaded"});
+      await demo.locator("dialog.opening").waitFor({state:"visible",timeout:1500});
+      await demo.locator("dialog.opening").waitFor({state:"detached",timeout:3000});
+      assert.equal(await demo.evaluate(()=>JSON.parse(document.querySelector("#catalog-data").textContent).products.length),246);
+      await demo.goto(base+"/?page=products&item=9");
+      await demo.locator(".item-price").filter({hasText:"Price on request"}).waitFor();
+      assert.equal(await demo.locator("#item-buy").count(),0);
+      assert.equal(await demo.locator(".opening").count(),0);
+      await demo.close();
       const store = await context.newPage();
       await store.setViewportSize({ width, height: 900 });
       await store.addInitScript(() => {
@@ -193,6 +205,7 @@ const server = require("./server.cjs");
       });
       await store.goto(base);
       await store.waitForTimeout(450);
+      assert.equal(await store.locator(".opening").count(),0);
       await store.screenshot({ path: dir + "/shop" + width + ".png" });
       console.log(
         "PERF",

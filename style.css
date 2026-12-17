@@ -730,7 +730,9 @@ body.in-flow:has(.routeGrid) {
     animation: none;
   }
 }
-.footer-bottom a {
-  color: inherit;
-  margin-left: 18px;
-}
+
+dialog.opening[open] { z-index:2147483646; pointer-events:none; padding:0; overflow:hidden; border-radius:0; box-shadow:none }
+.opening .ignite b { white-space:nowrap }
+@media(prefers-reduced-motion:reduce){dialog.opening[open]{display:none!important;animation:none!important}}
+@media(max-width:360px){.opening .ignite b{font-size:5.8vw}}
+#member-links .google-unavailable{color:#50545c;background:#f6f7f8;border:1px solid #ddd;width:100%;border-radius:30px;text-align:center;cursor:default;text-decoration:none}
