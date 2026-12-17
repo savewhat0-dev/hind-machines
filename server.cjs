@@ -10,7 +10,7 @@ const E = process.env,
     E.PUBLIC_ORIGIN || E.RENDER_EXTERNAL_URL || "http://localhost:" + port,
   ).origin,
   live = !!E.RENDER || E.MODE === "production",
-  sms = false,
+  sms = require("./phone-login.cjs").ready,
   emailOTP = mailReady,
   gateway = !!(
     E.RAZORPAY_KEY_ID &&

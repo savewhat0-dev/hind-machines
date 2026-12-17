@@ -18,7 +18,7 @@ Deploy the source to the connected Render service and preserve the existing data
 
 - Staff email codes supplement the password, owner key and existing login lockout. Customer email and staff email codes use separate server scopes. A successful code is consumed. The code verifier is kept on the server.
 - The signed-in My Hub address contains a random per-session value. The customer cookie and server-side ownership checks still control access. Product pages remain public.
-- Mobile verification is disabled. The delivery form still collects a courier contact number.
+- For optional mobile codes set MSG91_AUTH_KEY and MSG91_TEMPLATE_ID. See LOGIN-SETUP.md. The delivery form still collects a courier contact number.
 - The banner rotates automatically during normal viewing. It stops for reduced-motion preferences, hidden tabs and keyboard focus. Visible slide-change, pause and arrow buttons are removed.
 - The MIS globe renders dotted land and keeps the geographic lookup and real activity data. Dashboard identity labels have fallbacks for a missing display value.
 - The build and local provider tests verify against mocked Gmail and Google responses. Live email delivery, Google sign-in, provider limits and backup restoration on Render still need verification. Older customer accounts with a mobile-only verification history may need owner-assisted recovery.

@@ -1414,7 +1414,7 @@ module.exports = ({
           "text/html",
         );
     }
-    if (path !== "/" && path !== "/index.html") {
+    if (path !== "/" && path !== "/login" && path !== "/index.html") {
       res.statusCode = 404;
       return send({ error: "Not found" });
     }

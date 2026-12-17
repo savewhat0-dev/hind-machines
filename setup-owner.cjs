@@ -21,3 +21,5 @@ console.log(
     crypto.createHash("sha256").update(accessKey).digest("hex"),
 );
 console.log("STAFF_PORTAL_SLUG=" + portalSlug);
+
+console.log("Private admin login after saving the new settings on Render:\nhttps://hind-machines.onrender.com/workspace-" + portalSlug + "/login");

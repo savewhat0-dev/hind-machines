@@ -33,6 +33,7 @@ for (const f of [
   "staff-config.cjs",
   "backup.cjs",
   "identity.cjs",
+  "phone-login.cjs",
   "login.js",
   "geography.js",
   "reviews.cjs",

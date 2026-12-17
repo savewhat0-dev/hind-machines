@@ -10,6 +10,17 @@ module.exports = async ({
   mailCodes,
   emailOTP,
 }) => {
+  if (b.channel === "sms")
+    return require("./phone-login.cjs").handle({
+      b,
+      path,
+      user,
+      sql,
+      get,
+      set,
+      check,
+      login,
+    });
   const email = String(b.email || "")
     .trim()
     .toLowerCase();
@@ -43,7 +54,7 @@ module.exports = async ({
     return { ok: true };
   }
   check(
-    entry?.email === email && now - entry.sent < 120000 && entry.tries < 5,
+    entry?.email === email && now - entry.sent < 180000 && entry.tries < 5,
     "Code expired or attempts exceeded. Request another code.",
   );
   entry.tries++;

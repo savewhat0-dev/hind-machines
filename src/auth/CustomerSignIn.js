@@ -87,7 +87,7 @@ function installCustomerSignIn() {
             ? channel === "email"
               ? [mail]
               : config.sms
-                ? [mobile, mail]
+                ? [mobile]
                 : []
             : m === "otp"
               ? [otp]
@@ -99,12 +99,17 @@ function installCustomerSignIn() {
       m === "profile"
         ? account.email +
           " · " +
-          (account.google ? "Google linked" : "Signed in")
+          (account.google ? "Google linked" : "Signed in") +
+          (account.phone
+            ? " · Mobile ending in " + account.phone.slice(-4)
+            : "")
         : m === "login"
           ? channel === "email"
             ? "Get a code by email."
             : config.sms
-              ? "Enter your mobile number and email."
+              ? account
+                ? "Link your mobile number to this account."
+                : "Use a linked number. New here? Start with email or Google."
               : config.client
                 ? "Use your Google account."
                 : "Sign-in is currently unavailable."
@@ -120,8 +125,13 @@ function installCustomerSignIn() {
     if (m === "login") {
       mail.value = account?.email || mail.value;
       mail.readOnly = !!account;
-      if (!account) googleButton();
-      else
+      if (!account) {
+        if (config.sms && config.emailOTP)
+          action(channel === "email" ? "Use mobile OTP" : "Use email OTP", () =>
+            show("login", channel === "email" ? "sms" : "email"),
+          );
+        googleButton();
+      } else
         action("Sign out", async () => {
           await api("logout");
           await finish();
@@ -139,11 +149,9 @@ function installCustomerSignIn() {
     }
     if (m === "login") {
       go.hidden = !config.sms && !config.emailOTP;
-      if (config.sms && config.emailOTP && !account)
-        action(channel === "email" ? "Use mobile OTP" : "Use email OTP", () =>
-          show("login", channel === "email" ? "sms" : "email"),
-        );
     }
+    if (m === "login" && account)
+      find("#member-title").textContent = "Verify mobile";
     if (!box.open) box.showModal();
   }
   async function send() {
@@ -157,7 +165,9 @@ function installCustomerSignIn() {
       info.textContent =
         channel === "email"
           ? "Check your email for a code."
-          : "Check your SMS ending in " + details().phone.slice(-4);
+          : account
+            ? "Check your mobile for the code."
+            : "If this number is linked, a code is on its way.";
       action("Edit contact", () => show("login", channel));
       const resend = action("Resend OTP", () => {
         resend.disabled = true;
@@ -229,6 +239,14 @@ function installCustomerSignIn() {
   };
   find("#member small").textContent = "";
   authReady.then(sync);
+  if (location.pathname === "/login") {
+    history.replaceState(
+      history.state,
+      "",
+      "/" + location.search + location.hash,
+    );
+    trigger.click();
+  }
   if (page === "hub") {
     const b = document.createElement("button");
     b.className = "primary";

@@ -29,7 +29,7 @@ Staff use separate server sessions, fixed roles, session revocation, device and 
 - Local reduced-motion sample, desktop then phone viewport, LCP 528 and 572 ms, CLS 0.001 and 0.035. No live performance guarantee. Physical phones, INP, sustained animation frame rate, load, provider delivery and every role/action combination remain unverified.
 
 ## 7. External configuration
-Use private environment settings. See .env.example for names. For Google customer sign-in, configure GOOGLE_CLIENT_ID for the storefront origin. For staff and customer email codes, configure GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER. See GMAIL-RENDER.md. SMS verification is disabled. Checkout still collects a delivery contact number.
+Use private environment settings. See .env.example for names. For Google customer sign-in, configure GOOGLE_CLIENT_ID for the storefront origin. For staff and customer email codes, configure GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER. See GMAIL-RENDER.md. For optional mobile codes set MSG91_AUTH_KEY and MSG91_TEMPLATE_ID. See LOGIN-SETUP.md. Checkout still collects a delivery contact number.
 - Optional HTTPS endpoints NOTIFY_URL and SHIPPING_URL with NOTIFY_TOKEN and SHIPPING_TOKEN respectively. Provide compatible adapters, test failure and retry behaviour and reconcile deliveries manually until validated. Only trust TRUSTED_CITY_HEADER if a controlled proxy overwrites client input.
 - No online tender for new orders. Only if reconciling historic Razorpay orders configure RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET.
 

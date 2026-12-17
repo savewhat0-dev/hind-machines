@@ -141,6 +141,10 @@ const server = require("./server.cjs");
         if (["live", "overview"].includes(name))
           await page.screenshot({ path: dir + "/" + name + width + ".png" });
       }
+      const direct = await context.newPage();
+      await direct.goto(base + "/login");
+      await direct.waitForSelector("#member[open]", { timeout: 5000 });
+      await direct.close();
       const store = await context.newPage();
       await store.setViewportSize({ width, height: 900 });
       await store.addInitScript(() => {

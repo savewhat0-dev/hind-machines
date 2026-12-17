@@ -33,6 +33,8 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     RAZORPAY_KEY_ID: "rzp_test_mock",
     RAZORPAY_KEY_SECRET: "fake",
     RAZORPAY_WEBHOOK_SECRET: "webhook",
+    MSG91_AUTH_KEY: "mock",
+    MSG91_TEMPLATE_ID: "mock-template",
     GMAIL_CLIENT_ID: "test",
     GMAIL_CLIENT_SECRET: "test",
     GMAIL_REFRESH_TOKEN: "test",
@@ -46,6 +48,11 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     requests = 0;
   const codes = new Map();
   global.fetch = async (url, opt) => {
+    if (url.startsWith("https://control.msg91.com/api/v5/otp?")) {
+      const q = new URL(url).searchParams;
+      codes.set(q.get("mobile"), q.get("otp"));
+      return Response.json({ type: "success" });
+    }
     if (url === "https://oauth2.googleapis.com/token")
       return Response.json({ access_token: "test-access", expires_in: 3600 });
     if (url.includes("gmail.googleapis.com")) {
@@ -133,7 +140,7 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     200,
   );
   assert.equal((await fetchLocal(origin + hub)).status, 404);
-  assert.equal((await api("session", {})).sms, false);
+  assert.equal((await api("session", {})).sms, true);
   await api("send", user, 400);
   const order = {
     id: "AA12DE34",
@@ -284,4 +291,25 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   await api("profile", { email: user.email }, 400);
   await api("status", order, 400);
   await api("receipt", { id: order.id }, 400);
+  const mobile = { phone: user.phone, channel: "sms" };
+  await api("send", mobile);
+  await api("send", mobile, 400);
+  await api("verify", { ...mobile, code: "000000" }, 400);
+  const otp = codes.get("91" + user.phone);
+  await api("verify", { ...mobile, code: otp });
+  assert.equal((await api("session", {})).user.phone, user.phone);
+  await api("logout", {});
+  await api("verify", { ...mobile, code: otp }, 400);
+  const time = Date.now;
+  try {
+    Date.now = () => time() + 32000;
+    await api("send", mobile);
+    const proof = { ...mobile, code: codes.get("91" + user.phone) };
+    await api("verify", proof);
+    assert.equal((await api("session", {})).user.email, mail.email);
+    await api("logout", {});
+    await api("verify", proof, 400);
+  } finally {
+    Date.now = time;
+  }
 });
