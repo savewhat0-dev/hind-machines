@@ -69,6 +69,22 @@
 .gateway input[name="code"] {
   letter-spacing: 0.35em;
 }
+.gateway h2 {
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  margin: 0 0 6px;
+}
+.gateway small {
+  display: block;
+  color: #4b5260;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+#google-button {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
 body:has(#actor) {
   background: linear-gradient(123deg, #f6f7fa, #f1f3f7 60%, #faf4f4);
   color: #1b202b;

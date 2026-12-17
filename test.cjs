@@ -11,10 +11,15 @@ const port = 32000 + Math.floor(Math.random() * 9000),
   origin = "http://localhost:" + port;
 const staff = "",
   viewer = "";
+const google = require("./tests/google-double.cjs")("local-client");
 test("store and staff integration", async (t) => {
   const child = require("child_process").fork(__dirname + "/server.cjs", [], {
     silent: true,
+    execArgv: ["--require", __dirname + "/tests/google-double.cjs"],
     env: {
+      TEST_GOOGLE_JWK: JSON.stringify(google.jwk),
+      GOOGLE_CLIENT_ID: "local-client",
+      ADMIN_EMAIL: "owner@example.org",
       PATH: process.env.PATH,
       PORT: port,
       DATA_DIR: dir,
@@ -83,6 +88,8 @@ test("store and staff integration", async (t) => {
   };
   await req("/admin/sign-in", { ...login, password: "bad" }, "", 400);
   await req("/admin/sign-in", login);
+  await req("/admin/data", undefined, "", 401);
+  await req("/admin/google", { credential: google.sign("owner@example.org") });
   assert(!(await req("/")).includes("Staff sign"));
   assert.equal((await req("/session", {})).staff, undefined);
   await req("/send", {}, "", 400);
@@ -226,6 +233,7 @@ test("store and staff integration", async (t) => {
     role: "Finance Manager",
     password: other,
     name: "Stock",
+    email: "stock@example.org",
     mfa: secret,
   });
   cookie = "";
@@ -233,6 +241,7 @@ test("store and staff integration", async (t) => {
     name: "Stock",
     password: other,
   });
+  await req("/admin/google", { credential: google.sign("stock@example.org") });
   const limited = await db();
   assert.equal(limited.customers.length, 0);
   assert(

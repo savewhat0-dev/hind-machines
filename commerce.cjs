@@ -91,8 +91,10 @@ module.exports = ({ get, set, sql, token, check, live }) => {
           ].includes(b.role) &&
           typeof password === "string" &&
           password.length >= 16 &&
-          password.length <= 128,
-        "Provide a staff ID and a password of 16–128 characters.",
+          password.length <= 128 &&
+          typeof b.email === "string" &&
+          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email),
+        "Provide a staff ID, a Google work email and a password of 16–128 characters.",
       );
       const salt = token(),
         digest = (await derive(password, salt, 64)).toString("hex");

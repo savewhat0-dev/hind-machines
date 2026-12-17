@@ -72,35 +72,8 @@ const rz = (path, data) =>
     },
     ...(data ? { method: "POST", body: JSON.stringify(data) } : {}),
   });
-async function google(jwt) {
-  check(typeof jwt==="string" && jwt.length<=8192 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(jwt),"Invalid Google identity");
-  const [h, p, s] = jwt.split("."),
-    decode = (x) => JSON.parse(Buffer.from(x, "base64url")),
-    header = decode(h),
-    claims = decode(p);
-  check(header?.alg==="RS256" && typeof header.kid==="string" && typeof claims?.sub==="string" && claims.sub.length>0 && claims.sub.length<=255 && typeof claims.email==="string" && claims.email.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email) && Number.isSafeInteger(claims.exp),"Invalid Google identity");
-  const { keys } = await provider("https://www.googleapis.com/oauth2/v3/certs");
-  const key = keys.find((k) => k.kid === header.kid);
-  check(
-    key &&
-      header.alg === "RS256" &&
-      crypto.verify(
-        "RSA-SHA256",
-        Buffer.from(h + "." + p),
-        crypto.createPublicKey({ key, format: "jwk" }),
-        Buffer.from(s, "base64url"),
-      ) &&
-      claims.exp > Date.now() / 1000 &&
-      claims.aud === E.GOOGLE_CLIENT_ID &&
-      ["accounts.google.com", "https://accounts.google.com"].includes(
-        claims.iss,
-      ) &&
-      claims.email_verified === true &&
-      claims.sub,
-    "Invalid Google identity",
-  );
-  return claims;
-}
+const google = (jwt) =>
+  require("./google-id.cjs")(jwt, E.GOOGLE_CLIENT_ID, check);
 function quote(d) {
   const a = d.address;
   check(
@@ -240,7 +213,8 @@ module.exports = http
     { requestTimeout: 30000, headersTimeout: 10000 },
     async (req, res) => {
       res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Referrer-Policy", "same-origin");
+      // Google's sign-in button needs the page origin as referrer; cross-origin requests get the origin only.
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
       res.setHeader(
         "Permissions-Policy",
         "camera=(), microphone=(), geolocation=(), payment=()",

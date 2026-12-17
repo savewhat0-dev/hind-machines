@@ -1,6 +1,6 @@
 # Hind Machines | Storefront and MIS release
 
-The UI source is organised under src. Node serves these modules through the established storefront and protected MIS asset routes. Run npm ci, npm run build, npm test and npm start with Node 24. See UI-UPGRADE.md for verification and deployment details.
+The UI source is organised under src. Node serves these modules through the established storefront and protected MIS asset routes. Run npm ci, npm run build, npm test and npm start with Node 24. See LOGIN-SETUP.md for sign-in and deployment steps.
 
 **Local candidate only. Keep COD_ENABLED=false until launch checks pass.**
 
@@ -19,13 +19,7 @@ Red and white storefront, glass navigation and banner accents, reduced-motion su
 Node 24, single service, SQLite store.db with WAL, transactional order and inventory updates, history and notification queue. No existing production database was accessed. Previous preview databases were neither imported nor deleted. Inspect and selectively migrate genuine records after taking a backup. New stores require real inventory. Run `npm run backup` with the same DATA_DIR. Configure BACKUP_DIR and off-site retention, monitor scheduled backups and practise restoration offline before launch. Same-disk copies alone do not protect against disk loss.
 
 ## 5. Access
-Keep ADMIN_USER, ADMIN_PASSWORD_HASH, OWNER_ACCESS_KEY_HASH and STAFF_PORTAL_SLUG in Render. Keep their existing values if they are private. ADMIN_PASSWORD is ignored. Do not put any credentials in GitHub.
-
-Open https://hind-machines.onrender.com/workspace-<STAFF_PORTAL_SLUG>/login using the 48-character slug already in Render. Bookmark it privately. Public /admin and /admin/login return 404. The two fields take your admin username and the original password associated with ADMIN_PASSWORD_HASH. Never type a hash into the login form.
-
-Changing the owner key hash or slug invalidates existing staff sessions. The key hash is a session setting, not a second authentication factor. No access key or OTP is requested. Three failed attempts lock new sign-ins for that account for 24 hours. Customer Google, email and SMS settings remain separate.
-
-Only for initial setup or rotation, run npm.cmd run setup-owner privately. It generates a fresh password, its hash, an owner key hash and a private slug. It does not change Render. To change only a compromised password, update just ADMIN_PASSWORD_HASH and store the matching password in your password manager. Rotate any exposed credentials and URLs before deployment.
+Admin sign-in is private link + password + Google account (ADMIN_EMAIL), all enforced on the server. Full steps are in LOGIN-SETUP.md → Admin sign-in.
 
 Staff use separate server sessions, fixed roles, session revocation, device and activity history. Share single-use invitation links privately within 24 hours. Customer sign-in uses separately configured Google or Verify services.
 
@@ -40,7 +34,7 @@ Use private environment settings. See .env.example for names. For Google custome
 - No online tender for new orders. Only if reconciling historic Razorpay orders configure RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET.
 
 ## 8. Outstanding work
-Validate the 246 catalogue entries, rights to photographs and illustrations, prices, stock, business contacts, service areas, fees, returns and privacy policy. Set SERVICE_PINS to approved comma-separated six-digit PINs. Confirm COD_FEE, COD_LIMIT, shipping thresholds and TRANSIT_DAYS. Keep GST_INVOICES off until seller identity, address, state, GSTIN, HSN and rates are verified. Tax and profit views are operational estimates.
+Validate the 246 catalogue entries, rights to photographs and illustrations, prices, stock, business contacts, service areas, fees, returns and privacy policy. Publish the privacy policy and terms in admin → Pages (for example slugs privacy and terms); published pages are linked in the store footer. Set SERVICE_PINS to approved comma-separated six-digit PINs. Confirm COD_FEE, COD_LIMIT, shipping thresholds and TRANSIT_DAYS. Keep GST_INVOICES off until seller identity, address, state, GSTIN, HSN and rates are verified. Tax and profit views are operational estimates.
 
 Partial or outstanding scope includes granular role editing, staff photos and automatic invitation emails, abandoned checkout recovery, rearrangeable dashboard widgets, advanced alerts, accounting reconciliation, automated replacements, cross-device cart synchronisation and deeper returning-visitor analytics. Validate access controls, consent, data retention and location accuracy before public use.
 

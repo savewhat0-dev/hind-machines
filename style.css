@@ -730,3 +730,7 @@ body.in-flow:has(.routeGrid) {
     animation: none;
   }
 }
+.footer-bottom a {
+  color: inherit;
+  margin-left: 18px;
+}

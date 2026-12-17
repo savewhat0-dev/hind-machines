@@ -1131,6 +1131,15 @@ find("#help-form").addEventListener("submit", (event) => {
   helpEmail.focus();
 });
 
+// Published pages (privacy policy, terms, returns) are edited in admin → Pages and linked in the footer.
+find(".footer-bottom").append(
+  ...(store.pages || []).map((p) =>
+    Object.assign(document.createElement("a"), {
+      href: "/pages/" + p.slug,
+      textContent: p.title,
+    }),
+  ),
+);
 renderProducts(page === "products");
 updateCart();
 renderRecent();

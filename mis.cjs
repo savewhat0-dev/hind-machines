@@ -800,11 +800,15 @@ module.exports = ({
       return JSON.parse(raw);
     }
     if (privatePath) {
+      // Only the sign-in page loads Google's button. It sends Google the bare origin, never the private path.
+      const signIn = path === "/admin/login";
       res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
-      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("Referrer-Policy", signIn ? "strict-origin" : "no-referrer");
       res.setHeader(
         "Content-Security-Policy",
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        signIn
+          ? "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+          : "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       );
       res.setHeader("X-Frame-Options", "DENY");
       if (path === "/admin/login" && req.method === "GET")
@@ -814,9 +818,9 @@ module.exports = ({
         await commerce.accept(await body(), audit);
         return send({ ok: true });
       }
-      if (path === "/admin/sign-in")
+      if (path === "/admin/sign-in" || path === "/admin/google")
         return send(
-          await commerce.login(
+          await commerce[path === "/admin/google" ? "google" : "login"](
             req,
             res,
             await body(),
