@@ -729,3 +729,5 @@ body:has(#actor) #mis-navigation :focus-visible {
 #products .product-body .price del{letter-spacing:0;margin-left:0;font-weight:500;color:#646975}
 #products .stock-line{margin:5px 0 14px}
 #products .product-actions{margin-top:0}
+
+#member-links .google-option{min-height:44px;align-items:center;color:#424348;text-decoration:none;max-width:100%}

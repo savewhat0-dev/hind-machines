@@ -8,11 +8,13 @@
 
 ## Admin sign-in
 
-Open [Hind Machines admin](https://hind-machines.onrender.com/admin) after deployment. Sign in with your admin user and password. No slug, access key or email code is required.
+Keep ADMIN_USER, ADMIN_PASSWORD_HASH, OWNER_ACCESS_KEY_HASH and STAFF_PORTAL_SLUG in Render. Keep their existing values if they are private. ADMIN_PASSWORD is ignored. Do not put any credentials in GitHub.
 
-In Render → hind-machines → Environment, set ADMIN_USER and ADMIN_PASSWORD. Use a new unique password of 16–256 characters. Remove ADMIN_PASSWORD_HASH when choosing a new ADMIN_PASSWORD because the hash takes priority. If you already use a secure ADMIN_PASSWORD_HASH and know its password, you can keep the hash instead. Rotate any password shown in chat. Never put credentials in GitHub. The old STAFF_PORTAL_SLUG, OWNER_ACCESS_KEY_HASH and ADMIN_EMAIL are unused by staff login.
+Open https://hind-machines.onrender.com/workspace-<STAFF_PORTAL_SLUG>/login using the 48-character slug already in Render. Bookmark it privately. Public /admin and /admin/login return 404. The two fields take your admin username and the original password associated with ADMIN_PASSWORD_HASH. Never type a hash into the login form.
 
-Save and deploy. The old private address retires and previous staff sessions expire. Three failed attempts lock new sign-ins for that account for 24 hours. Sign-in is password-only so protect the password with a password manager. Customer Google, email and SMS settings remain separate.
+Changing the owner key hash or slug invalidates existing staff sessions. The key hash is a session setting, not a second authentication factor. No access key or OTP is requested. Three failed attempts lock new sign-ins for that account for 24 hours. Customer Google, email and SMS settings remain separate.
+
+Only for initial setup or rotation, run npm.cmd run setup-owner privately. It generates a fresh password, its hash, an owner key hash and a private slug. It does not change Render. To change only a compromised password, update just ADMIN_PASSWORD_HASH and store the matching password in your password manager. Rotate any exposed credentials and URLs before deployment.
 
 ## Customer email codes
 

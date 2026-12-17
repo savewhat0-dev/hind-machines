@@ -17,40 +17,40 @@ module.exports = ({ get, set, sql, check, token, live }) => {
     sql(
       "insert into history(at,actor,action,device,ref,detail) values(?,?,?,?,?,?)",
     ).run(new Date().toISOString(), actor, action, device, ref, detail);
+  const ownerSecret = E.ADMIN_PASSWORD_HASH || "";
+  const keyHash = E.OWNER_ACCESS_KEY_HASH || "";
+  const ready = Boolean(
+    portal &&
+    E.ADMIN_USER?.trim() &&
+    /^[a-f0-9]{48}:[a-f0-9]{128}$/.test(ownerSecret) &&
+    /^[a-f0-9]{64}$/.test(keyHash),
+  );
+  if (!ready)
+    console.warn(
+      "Staff setup: check ADMIN_USER, ADMIN_PASSWORD_HASH, OWNER_ACCESS_KEY_HASH and STAFF_PORTAL_SLUG.",
+    );
+  // Bind sessions to the private portal and owner key rotation. This is not a second login factor.
   const stamp = (name) =>
-    name === E.ADMIN_USER
-      ? hash("owner-login-v2:" + ownerSecret)
-      : get("version:" + name);
+    hash(
+      JSON.stringify([
+        "staff-v3",
+        portal,
+        keyHash,
+        name,
+        name === E.ADMIN_USER ? ownerSecret : get("version:" + name),
+      ]),
+    );
   function current(req) {
     const s = get(key(req));
     return ready &&
       s &&
-      s.authVersion === 2 &&
+      s.authVersion === 3 &&
       s.until > Date.now() &&
       role(s.name) &&
       stamp(s.name) === s.version
       ? s.name
       : null;
   }
-  let ownerSecret = E.ADMIN_PASSWORD_HASH || "";
-  if (
-    !ownerSecret &&
-    E.ADMIN_PASSWORD?.trim().length >= 16 &&
-    E.ADMIN_PASSWORD.length <= 256
-  ) {
-    const salt = crypto.randomBytes(24).toString("hex");
-    ownerSecret =
-      salt +
-      ":" +
-      crypto.scryptSync(E.ADMIN_PASSWORD, salt, 64).toString("hex");
-  }
-  const ready = Boolean(
-    E.ADMIN_USER?.trim() && /^[a-f0-9]{48}:[a-f0-9]{128}$/.test(ownerSecret),
-  );
-  if (!ready)
-    console.warn(
-      "Staff setup: set ADMIN_USER and ADMIN_PASSWORD (16–256 characters) or ADMIN_PASSWORD_HASH.",
-    );
   const lockPeriod = 24 * 60 * 60 * 1000;
   const lockKey = (name) => "staff-lock:" + hash(name);
   const locked = (name) => (get(lockKey(name))?.until || 0) > Date.now();
@@ -150,7 +150,7 @@ module.exports = ({ get, set, sql, check, token, live }) => {
       id: token().slice(0, 16),
       name,
       version,
-      authVersion: 2,
+      authVersion: 3,
       device,
       start: now,
       seen: now,
@@ -175,7 +175,7 @@ module.exports = ({ get, set, sql, check, token, live }) => {
       .flatMap(({ k, v }) => {
         const s = JSON.parse(v);
         if (
-          s.authVersion !== 2 ||
+          s.authVersion !== 3 ||
           s.until <= Date.now() ||
           s.version !== stamp(s.name) ||
           !role(s.name)

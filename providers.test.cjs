@@ -3,7 +3,8 @@ const { test } = require("node:test"),
   crypto = require("node:crypto"),
   fs = require("node:fs");
 test("provider contracts with local doubles, no external calls", async (t) => {
-  const portal = "/admin",
+  const slug = crypto.randomBytes(24).toString("hex"),
+    portal = "/workspace-" + slug,
     password = crypto.randomUUID(),
     salt = crypto.randomBytes(24).toString("hex");
   const port = 42000 + Math.floor(Math.random() * 5000),
@@ -12,6 +13,8 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     modulusLength: 2048,
   });
   Object.assign(process.env, {
+    STAFF_PORTAL_SLUG: slug,
+    OWNER_ACCESS_KEY_HASH: crypto.randomBytes(32).toString("hex"),
     PORT: port,
     COD_ENABLED: "true",
     SERVICE_PINS: "110001",
@@ -248,7 +251,7 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   assert.equal((await api("profile", { email: user.email })).cart[1], 1);
   assert.equal((await api("status", order)).state, "paid");
   await api("logout", {});
-  assert.equal((await fetchLocal(origin + "/admin/login")).status, 200);
+  assert.equal((await fetchLocal(origin + "/admin/login")).status, 404);
   assert.equal((await fetchLocal(origin + portal + "/data")).status, 401);
   assert.equal(
     (
@@ -329,4 +332,18 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   } finally {
     Date.now = time;
   }
+});
+
+test("private staff sessions are revoked on owner key rotation",async(t)=>{
+ const salt=crypto.randomBytes(24).toString("hex"),password=crypto.randomUUID();
+ const keys=["ADMIN_USER","ADMIN_PASSWORD_HASH","OWNER_ACCESS_KEY_HASH","STAFF_PORTAL_SLUG"];const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));process.env.STAFF_PORTAL_SLUG=crypto.randomBytes(24).toString("hex");
+ t.after(()=>{for(const k of keys)if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];});
+ Object.assign(process.env,{ADMIN_USER:"rotation-test",ADMIN_PASSWORD_HASH:salt+":"+crypto.scryptSync(password,salt,64).toString("hex"),OWNER_ACCESS_KEY_HASH:crypto.randomBytes(32).toString("hex")});
+ const kv=new Map();
+ const loadAccess=()=>require("./access.cjs")({get:k=>kv.get(k),set:(k,v)=>kv.set(k,v),sql:()=>({run(){}}),check:assert.ok,token:()=>crypto.randomBytes(24).toString("hex"),live:true});
+ const first=loadAccess(),req={headers:{}};
+ await first.login(req,{setHeader(k,v){assert.match(v,/; Secure/);req.headers.cookie=v.split(";")[0]}},{name:"rotation-test",password},"test","test");
+ assert.equal(first.current(req),"rotation-test");
+ process.env.OWNER_ACCESS_KEY_HASH=crypto.randomBytes(32).toString("hex");
+ assert.equal(loadAccess().current(req),null);
 });

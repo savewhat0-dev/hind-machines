@@ -16,7 +16,7 @@ Deploy the source to the connected Render service and preserve the existing data
 
 ## Behavior and verification
 
-- Gmail codes apply only to customers. Staff sign in at /admin with their user ID and password.
+- Gmail codes apply only to customers. Staff sign in at the private staff URL with their user ID and password.
 - The signed-in My Hub address contains a random per-session value. The customer cookie and server-side ownership checks still control access. Product pages remain public.
 - For optional mobile codes set MSG91_AUTH_KEY and MSG91_TEMPLATE_ID. See LOGIN-SETUP.md. The delivery form still collects a courier contact number.
 - The banner rotates automatically during normal viewing. It stops for reduced-motion preferences, hidden tabs and keyboard focus. Visible slide-change, pause and arrow buttons are removed.

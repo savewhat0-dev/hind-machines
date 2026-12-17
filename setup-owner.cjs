@@ -10,4 +10,14 @@ console.log(
 );
 console.log("Set ADMIN_PASSWORD_HASH in the service environment:\n" + hash);
 
-console.log("Admin URL: https://hind-machines.onrender.com/admin");
+const slug = crypto.randomBytes(24).toString("hex");
+console.log(
+  "OWNER_ACCESS_KEY_HASH=" +
+    crypto.createHash("sha256").update(crypto.randomBytes(32)).digest("hex"),
+);
+console.log("STAFF_PORTAL_SLUG=" + slug);
+console.log(
+  "Private login: https://hind-machines.onrender.com/workspace-" +
+    slug +
+    "/login",
+);

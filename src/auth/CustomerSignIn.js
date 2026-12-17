@@ -7,7 +7,7 @@ function installCustomerSignIn() {
     error = find("#member-error"),
     go = find("#member-go"),
     links = find("#member-links");
-  let mode, timer, googleReady;
+  let mode, timer, googleReady, initialized;
   function action(label, fn) {
     let b = document.createElement("button");
     b.textContent = label;
@@ -38,16 +38,16 @@ function installCustomerSignIn() {
     holder.className = "google-option";
     if (mode === "login" && (config.sms || config.emailOTP)) {
       const divider = document.createElement("span");
-      divider.textContent = "or";
+      divider.className="orRule"; divider.textContent = "or";
       links.append(divider);
     }
-    links.append(holder);
+    holder.setAttribute('role','group'); holder.setAttribute('aria-label','Continue with Google'); holder.textContent='Loading Google sign-in…'; links.append(holder);
     try {
       await (googleReady ??= loadScript(
         "https://accounts.google.com/gsi/client",
       ));
       if (!holder.isConnected) return;
-      google.accounts.id.initialize({
+      holder.replaceChildren(); if (!initialized) google.accounts.id.initialize({
         client_id: config.client,
         auto_select: false,
         callback: async ({ credential }) => {
@@ -59,12 +59,17 @@ function installCustomerSignIn() {
           }
         },
       });
-      google.accounts.id.renderButton(holder, {
+      initialized=true; google.accounts.id.renderButton(holder, {
+        type:"standard",theme:"outline",size:"large",shape:"pill",
         text: "continue_with",
-        width: 245,
+        width: Math.min(340, Math.max(200,Math.floor(links.clientWidth)-4)),
       });
-    } catch (e) {
-      error.textContent = e.message;
+    } catch {
+      googleReady=null;
+      if(!holder.isConnected)return;
+      holder.remove();
+      error.textContent="Google sign-in couldn't load.";
+      action("Retry Google sign-in",()=>show(mode,channel));
     }
   }
   let channel;

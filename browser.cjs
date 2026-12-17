@@ -3,13 +3,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core"),
   crypto = require("crypto"),
   assert = require("assert");
 const errors = [];
-const portal = "/admin";
+const slug = crypto.randomBytes(24).toString("hex"),
+  portal = "/workspace-" + slug;
 const password = crypto.randomUUID(),
   base = "http://127.0.0.1:38193";
 const dir = fs.mkdtempSync(
   require("path").join(require("os").tmpdir(), "hmis-"),
 );
 Object.assign(process.env, {
+  STAFF_PORTAL_SLUG: slug,
+  OWNER_ACCESS_KEY_HASH: crypto.randomBytes(32).toString("hex"),
   PORT: "38193",
   PUBLIC_ORIGIN: base,
   RENDER: "",
@@ -21,8 +24,10 @@ Object.assign(process.env, {
   GMAIL_SENDER: "sender@example.org",
   DATA_DIR: dir,
   ADMIN_USER: "Store",
-  ADMIN_PASSWORD_HASH: "",
-  ADMIN_PASSWORD: password,
+  ADMIN_PASSWORD_HASH:
+    "a".repeat(48) +
+    ":" +
+    crypto.scryptSync(password, "a".repeat(48), 64).toString("hex"),
 
   COD_ENABLED: "true",
   SERVICE_PINS: "110001",
@@ -72,6 +77,7 @@ const server = require("./server.cjs");
     );
     const page = await context.newPage();
     await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal((await context.request.get(base + "/admin")).status(), 404);
     await page.goto(base + portal);
     assert.equal(await page.locator("form input").count(), 2);
     assert(

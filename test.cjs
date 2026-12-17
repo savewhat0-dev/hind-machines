@@ -4,6 +4,7 @@ const fs = require("node:fs"),
 const dir = fs.mkdtempSync(
   require("node:path").join(require("node:os").tmpdir(), "hm-test-"),
 );
+const slug = require("node:crypto").randomBytes(24).toString("hex");
 const password = crypto.randomUUID(),
   mfa = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const port = 32000 + Math.floor(Math.random() * 9000),
@@ -18,7 +19,14 @@ test("store and staff integration", async (t) => {
       PORT: port,
       DATA_DIR: dir,
       ADMIN_USER: "staff",
-      ADMIN_PASSWORD: password,
+      STAFF_PORTAL_SLUG: slug,
+      OWNER_ACCESS_KEY_HASH: "c".repeat(64),
+      ADMIN_PASSWORD_HASH:
+        "b".repeat(48) +
+        ":" +
+        require("node:crypto")
+          .scryptSync(password, "b".repeat(48), 64)
+          .toString("hex"),
       ADMIN_TOTP_SECRET: mfa,
     },
   });
@@ -29,17 +37,20 @@ test("store and staff integration", async (t) => {
   });
   let cookie = "";
   async function req(path, data, user = "", status = 200) {
-    const r = await fetch(origin + path, {
-      method: data ? "POST" : "GET",
-      redirect: "manual",
-      headers: {
-        origin,
-        cookie,
-        "Content-Type": "application/json",
-        Authorization: "Basic " + Buffer.from(user).toString("base64"),
+    const r = await fetch(
+      origin + path.replace(/^\/admin/, "/workspace-" + slug),
+      {
+        method: data ? "POST" : "GET",
+        redirect: "manual",
+        headers: {
+          origin,
+          cookie,
+          "Content-Type": "application/json",
+          Authorization: "Basic " + Buffer.from(user).toString("base64"),
+        },
+        body: JSON.stringify(data),
       },
-      body: JSON.stringify(data),
-    });
+    );
     cookie = r.headers.get("set-cookie")?.split(";")[0] || cookie;
     const body = await r.text();
     assert.equal(r.status, status, path + " " + body.slice(0, 120));
@@ -76,19 +87,21 @@ test("store and staff integration", async (t) => {
   assert.equal((await req("/session", {})).staff, undefined);
   await req("/send", {}, "", 400);
   await req("/admin/upload", {}, staff, 400);
-  await req("/admin/export",{page:"reports"},staff);
+  await req("/admin/export", { page: "reports" }, staff);
   let s = await db();
   assert.equal(s.products.length, 246);
-  const listed = async()=> JSON.parse((await req("/")).match(/id="catalog-data">([^<]+)</)[1]).products;
-  assert.equal((await listed()).length,8);
-  const unpriced=s.products[8];
-  await req("/?page=products&item=9",undefined,"",302);
-  await req(unpriced.image,undefined,"",404);
-  await change("products","Save",{...unpriced,price:1234},9);
-  assert.equal((await listed()).find(x=>x.id===9).displayPrice,1234);
-  await change("products","Save",{...unpriced,price:""},9);
-  assert.equal((await listed()).length,8);
-  assert.equal((await db()).products.length,246);
+  const listed = async () =>
+    JSON.parse((await req("/")).match(/id="catalog-data">([^<]+)</)[1])
+      .products;
+  assert.equal((await listed()).length, 8);
+  const unpriced = s.products[8];
+  await req("/?page=products&item=9", undefined, "", 302);
+  await req(unpriced.image, undefined, "", 404);
+  await change("products", "Save", { ...unpriced, price: 1234 }, 9);
+  assert.equal((await listed()).find((x) => x.id === 9).displayPrice, 1234);
+  await change("products", "Save", { ...unpriced, price: "" }, 9);
+  assert.equal((await listed()).length, 8);
+  assert.equal((await db()).products.length, 246);
   const p = s.products[0];
   await change("products", "Save", { ...p, hidden: true }, 1);
   assert(!(await req("/")).includes(p.name));
