@@ -536,10 +536,26 @@ function render() {
       );
   }
   enhanceWorkspace(list, total, all);
+  let pricing = "all";
+  if (page === "products") {
+    const priced=rows.filter(r=>r.price>0).length;
+    const tabs=document.createElement("div");
+    tabs.className="priceTabs";
+    tabs.setAttribute("role","group");
+    tabs.setAttribute("aria-label","Product pricing");
+    for(const [key,title,count] of [["all","All products",rows.length],["priced","Priced",priced],["missing","Needs price",rows.length-priced]]){
+      const button=document.createElement("button");
+      button.textContent=title+" · "+count;
+      button.setAttribute("aria-pressed",String(key===pricing));
+      button.onclick=()=>{pricing=key;offset=0;for(const item of tabs.children)item.setAttribute("aria-pressed",String(item===button));draw();};
+      tabs.append(button);
+    }
+    el("#tools").prepend(tabs);
+  }
   function filtered() {
     return rows.filter(
       (r) =>
-        (!filter || r[filters] === filter) &&
+        (pricing==="all" || (pricing==="priced" ? r.price>0 : !r.price)) && (!filter || r[filters] === filter) &&
         JSON.stringify(r).toLowerCase().includes(search.toLowerCase()),
     );
   }
@@ -582,7 +598,7 @@ function render() {
         'data-open="' + rows.indexOf(r) + '"',
       );
     const empty =
-      search || filter
+      search || filter || pricing!=="all"
         ? "No matching records. " + btn("Clear filters", 'id="clear"')
         : `<svg width="92" height="72" viewBox="0 0 90 72" fill="none" stroke="#969ba3" stroke-width="2"><path d="${page === "reports" ? "M14 57H78M24 50V31M44 50V12M64 50V23" : type === "products" ? "M12 22L45 8L78 22V51L45 65L12 51ZM12 22L45 36L78 22M45 36V65" : "M24 9H66V63L56 56L45 63L34 56L24 63ZM34 22H56M34 32H50"}"/><circle cx="68" cy="49" r="7" fill="#c40718" stroke="white"/></svg><h2>${emptyCopy(page)[0]}</h2><p>${emptyCopy(page)[1]}</p>${add ? btn(createText(page), 'id="new"') : go(["orders", "overview", "dashboard"].includes(page) ? "drafts" : "products")}`;
     el("#table").innerHTML = !records.length
@@ -1368,6 +1384,8 @@ function cell(r, k) {
     );
   if (k === "at") return esc(new Date(r.at).toLocaleString("en-IN"));
   const v = r[k];
+  if(k==="price" && !v && page==="products")return '<span class="needsPrice">Needs price</span>';
+ if(k==="hidden" && !v && !r.price && page==="products")return "Off store";
   if (v == null) return "—";
   if (["price", "balance", "amount", "total", "spend", "value"].includes(k))
     return money(v);
@@ -1622,6 +1640,7 @@ function groupFields(t) {
         "quantity",
         "delta",
         "price",
+        "oldPrice",
         "amount",
         "position",
         "limit",
@@ -1632,6 +1651,15 @@ function groupFields(t) {
       control.type = "number";
       control.step = 1;
       if (key !== "delta") control.min = 0;
+      if(t==="products" && ["price","oldPrice"].includes(key)){
+        control.min=1;
+        control.placeholder = key==="price"?"Enter selling price":"Optional";
+        if(key==="price"){
+          const hint=document.createElement("small");
+          hint.textContent="Leave blank to keep this item off the store.";
+          f.append(hint);
+        }
+      }
     }
     blocks[Number(split[2].split(" ").includes(key))].append(f);
   }

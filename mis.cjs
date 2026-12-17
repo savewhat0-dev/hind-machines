@@ -197,10 +197,11 @@ module.exports = ({
     );
   const event = (kind, source = "") =>
     sql("insert into activity values(?,?,?)").run(now(), kind, source);
+  const listed = (p) => !p.hidden && Number.isSafeInteger(p.price) && p.price > 0;
   const inventory = () =>
     Object.fromEntries(
       read()
-        .products.filter((p) => !p.hidden)
+        .products.filter(listed)
         .map((p) => [
           p.id,
           {
@@ -308,7 +309,7 @@ module.exports = ({
         );
       for (const l of o.lines) {
         const p = find(s.products, l.id);
-        check(!p.hidden && p.price === l.price, "Product changed");
+        check(listed(p) && p.price === l.price, "Product changed");
         Object.assign(l, {
           sku: p.sku,
           name: p.name,
@@ -865,12 +866,6 @@ module.exports = ({
         commerce.logout(req, res, b.all === true);
         return send({ ok: true });
       }
-      if (path === "/admin/export") {
-        const report = await body();
-        check(writer && canSee(report.page) && /^[a-z]+$/.test(report.page));
-        audit(actor, "Exported report", report.page);
-        return send({ ok: true });
-      }
       if (path === "/admin/feed") {
         check(owner);
         return send(
@@ -941,6 +936,12 @@ module.exports = ({
         canSee(t) &&
         (!(role === "Marketing Manager" || role === "Order Manager") ||
           t !== "products");
+      if (path === "/admin/export") {
+        const report = await body();
+        check(writer && canSee(report.page) && /^[a-z]+$/.test(report.page));
+        audit(actor, "Exported report", report.page);
+        return send({ ok: true });
+      }
       if (path === "/admin/geography.js") return file("geography.js");
       if (path === "/admin/regions") {
         check(canSee("live"));
@@ -1385,12 +1386,12 @@ module.exports = ({
     }
     const s = read(),
       allowed = (id) =>
-        !id || s.products.some((p) => !p.hidden && String(p.id) === String(id));
+        !id || s.products.some((p) => listed(p) && String(p.id) === String(id));
     const imageAllowed = (name) =>
       images.includes(name) &&
       allowed(imageOwner.get(name)) &&
       (!uploads.has(name) ||
-        s.products.some((p) => !p.hidden && p.photos?.includes(name)) ||
+        s.products.some((p) => listed(p) && p.photos?.includes(name)) ||
         s.slides.some(
           (x) => x.image === name && !x.disabled && allowed(x.product),
         ) ||
@@ -1427,7 +1428,7 @@ module.exports = ({
         .map((r) => [r.item, r]),
     );
     const products = s.products
-      .filter((p) => !p.hidden)
+      .filter(listed)
       .map(({ stockBySite, hidden, ...p }) => {
         const stats = ratings.get(p.id);
         p.rating = stats?.rating ?? null;
@@ -1443,10 +1444,10 @@ module.exports = ({
           p.availability = p.stock = p.limit ? "In Stock" : "Out of Stock";
           if (!p.limit) {
             p.dispatch = "Out of stock";
-            p.price = null;
+            p.displayPrice = p.price; p.price = null;
           }
         }
-        if (p.oldPrice && p.price) {
+        if (!p.price) { p.oldPrice=null; p.discount=""; } if (p.oldPrice && p.price) {
           if (p.oldPrice <= p.price) {
             p.oldPrice = null;
             p.discount = "";

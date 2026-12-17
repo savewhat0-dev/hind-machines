@@ -2,7 +2,7 @@ module.exports = ({ user, b, sql, check, get }) => {
   const item = b.item;
   check(
     Number.isSafeInteger(item) &&
-      get("operations").products.some((p) => p.id === item && !p.hidden),
+      get("operations").products.some((p) => p.id === item && !p.hidden && p.price > 0),
   );
   if (b.remove || b.post) {
     check(user, "Sign in to manage reviews.");

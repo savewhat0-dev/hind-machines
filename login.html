@@ -7,7 +7,7 @@
   ><link rel="stylesheet" href="/glass.css" />
   <body class="gateway">
     <main>
-      <strong>HIND<span>MACHINES</span></strong>
+      <div class="staffBrand"><img src="/hind-machines-logo.png" width="38" height="38" alt=""><strong>HIND<span>MACHINES</span></strong></div>
       <h1>Staff sign in</h1>
       <form method="post">
         <label
@@ -24,9 +24,9 @@
             name="password"
             autocomplete="current-password" /></label
         >
-        <label>Owner access key<input name="accessKey" type="password" maxlength="128" autocomplete="off"></label>
+        <label>Owner access key (owner only)<input name="accessKey" type="password" maxlength="128" autocomplete="off"></label>
         <p role="alert"></p>
-        <button>Open dashboard →</button>
+        <button>Continue</button>
       </form>
     </main>
     <script src="/admin/login.js"></script>

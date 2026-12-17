@@ -125,6 +125,14 @@ const server = require("./server.cjs");
             document.querySelector(".lvtime")?.textContent,
           ]),
         );
+        if(name==="products"){
+          await page.locator(".priceTabs button").last().click({timeout:4000});
+          assert(await page.locator("#table .needsPrice").count()>0);
+          await page.locator(".priceTabs button").nth(1).click();
+          assert.equal(await page.locator("#table .needsPrice").count(),0);
+          assert(await page.locator("#table [data-open]").count()>0);
+          assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+        }
         if (name === "live") {
           await page
             .locator(".lvtime")

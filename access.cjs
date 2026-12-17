@@ -19,7 +19,7 @@ module.exports = ({
         ? "Owner"
         : accounts().find((a) => a.name === name && !a.disabled)?.role;
   const cookie = (req) =>
-    req.headers.cookie?.match(/(?:^|; *)hmstaff=([a-f0-9]{48})/)?.[1];
+    req.headers.cookie?.match(/(?:^|; *)hmstaff=([a-f0-9]{48})(?:;|$)/)?.[1];
   const hash = (v) => crypto.createHash("sha256").update(v).digest("hex");
   const key = (req) => "access:" + hash(cookie(req) || "");
   const record = (actor, action, device, ref = "", detail = "") =>
@@ -32,7 +32,7 @@ module.exports = ({
           "password-login:" +
             (E.ADMIN_PASSWORD_HASH || E.ADMIN_PASSWORD || "") +
             (E.OWNER_ACCESS_KEY_HASH || "") +
-            (portal || ""),
+            (portal || "") + ":" + (E.ADMIN_EMAIL || "").trim().toLowerCase(),
         )
       : get("version:" + name);
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -203,6 +203,7 @@ module.exports = ({
       service,
     );
     check(result.status === "pending", "Verification email could not be sent.");
+    check(get(destination)?.challenge===entry.challenge && !locked(name) && version===stamp(name),"Restart staff sign-in.");
     set("staff-challenge:" + entry.challenge, email);
     res.setHeader(
       "Set-Cookie",
@@ -252,6 +253,7 @@ module.exports = ({
     set(lockKey(entry.name), null);
     set(destination, { sent: entry.sent });
     set(index, null);
+    res.setHeader("Set-Cookie",["hmstaffpending=; HttpOnly; SameSite=Strict; Path="+portal+"/verify-email; Max-Age=0"+(live?"; Secure":"")]);
     openSession(req, res, entry.name, entry.version, entry.device, true);
   }
   function openSession(req, res, name, version, device, emailVerified) {
@@ -273,12 +275,12 @@ module.exports = ({
     record(name, "Signed in", device);
     res.setHeader(
       "Set-Cookie",
-      "hmstaff=" +
+      ["hmstaff=" +
         id +
         "; HttpOnly; SameSite=Strict; Path=" +
         portal +
         "; Max-Age=3600" +
-        (live ? "; Secure" : ""),
+        (live ? "; Secure" : ""),...(res.getHeader("Set-Cookie")||[])],
     );
   }
   function sessions() {

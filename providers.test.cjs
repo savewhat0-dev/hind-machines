@@ -258,6 +258,9 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   assert.equal((await api("status", order)).state, "paid");
   await api("logout", {});
   assert.equal((await fetchLocal(origin + "/admin/login")).status, 404);
+  assert.equal((await fetchLocal(origin+portal+"/data")).status,401);
+  assert.equal((await fetchLocal(origin+"/workspace-"+crypto.randomBytes(24).toString("hex")+"/login")).status,404);
+  assert.equal((await fetchLocal(origin+portal+"/change",{method:"POST",headers:{origin:"https://untrusted.invalid","content-type":"application/json",cookie:staff},body:"{}"})).ok,false);
   const loginPage = await fetchLocal(origin + portal + "/login");
   assert.equal(loginPage.status, 200);
   assert.match(loginPage.headers.get("x-robots-tag"), /noindex/);

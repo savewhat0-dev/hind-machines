@@ -33,3 +33,7 @@ First sign in by email or Google, open Profile and select Verify mobile. Verify 
 - Staff UI and authorization use login.html, login.js, staff-config.cjs, access.cjs, mis.cjs, admin.html and admin.js.
 - Customer sign-in uses src/auth/CustomerSignIn.js, store.js, server.cjs, identity.cjs and phone-login.cjs.
 - Both use email-codes.cjs. Deploy the entire folder together.
+
+## Product visibility
+
+In Products choose Needs price, then Edit. Enter the approved selling price in whole rupees. Save with Hidden unchecked to list it. Stock is managed separately under Inventory. An out-of-stock item retains its price but cannot be purchased. Clear the selling price or check Hidden to remove the listing without deleting the record.
