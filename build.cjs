@@ -29,6 +29,7 @@ if (fs.existsSync(pack)) {
 }
 for (const f of [
   "access.cjs",
+  "financials.cjs",
   "email-codes.cjs",
   "staff-config.cjs",
   "backup.cjs",
@@ -53,6 +54,8 @@ require("./src");
 const catalog = JSON.parse(
   fs.readFileSync("seed.json", "utf8").replace(/^\uFEFF/, ""),
 );
+assert(catalog.every(p=>Number.isSafeInteger(p.price)&&p.price>0));
+assert.equal(new Set(Object.values(require("./northeast.json")).flat()).size,8);
 assert.equal(new Set(catalog.map((x) => x.sku)).size, 246);
 for (const f of [
   ...catalog.map((x) => x.image.slice(1)),

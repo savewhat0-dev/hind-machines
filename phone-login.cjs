@@ -30,7 +30,7 @@ exports.handle = async ({ b, path, user, sql, get, set, check, login }) => {
     const challenge = { nonce, actor, sent: now, tries: 0 };
     set(key, challenge);
     if (actor) check(!user.phone && !linked, "This number cannot be linked.");
-    else if (!linked) return { ok: true };
+
     const code = String(crypto.randomInt(100000, 1000000));
     const query = new URLSearchParams({
       mobile: "91" + phone,
@@ -56,7 +56,7 @@ exports.handle = async ({ b, path, user, sql, get, set, check, login }) => {
     );
     set(key, {
       ...challenge,
-      target: actor || linked.id,
+      target: actor || linked?.id || null,
       mac: digest(nonce, code),
     });
     return { ok: true };
@@ -88,6 +88,9 @@ exports.handle = async ({ b, path, user, sql, get, set, check, login }) => {
       ).changes === 1,
       "Check your profile.",
     );
-  } else check(linked?.id === entry.target, "Sign in again.");
+  } else if(entry.target===null){
+   check(!linked,"Sign in again.");
+   entry.target=sql("INSERT INTO users(phone,name) VALUES(?,?)").run(phone,"").lastInsertRowid;
+  }else check(linked?.id === entry.target, "Sign in again.");
   login(entry.target);
 };

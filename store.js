@@ -93,7 +93,7 @@ fillFilter(
     catalog.filter((product) => product.category === category).length,
 );
 fillFilter("#fuels", ["Petrol", "Diesel", "Battery / Electric", "Manual"]);
-fillFilter("#availability", ["In Stock", "Out of Stock", "Unavailable"]);
+fillFilter("#availability", ["In Stock", "Backorder", "Out of Stock", "Unavailable"]);
 categoryList.innerHTML = catalogCategories
   .map((category, index) => {
     const product = catalog.find((item) => item.category === category);
@@ -479,7 +479,7 @@ function renderProducts(animate = false, keepPage = false) {
               : "") +
             "</div>" +
             '<p class="stock-line">' +
-            product.dispatch +
+            (product.price>50000 ? "Above ₹50,000 COD limit" : product.dispatch) +
             "</p>" +
             (product.price === null
               ? ""
@@ -1108,7 +1108,7 @@ helpTopic.addEventListener("change", updateEnquiryTopic);
 find("#help-form").addEventListener("input", () => {
   helpEmail.hidden = true;
 });
-find("#help-form").addEventListener("submit", (event) => {
+find("#help-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const topic = helpTopic.selectedOptions[0].textContent.trim();
   const message = find("#help-message");
@@ -1131,8 +1131,15 @@ find("#help-form").addEventListener("submit", (event) => {
     encodeURIComponent("Hind Machines: " + topic) +
     "&body=" +
     encodeURIComponent(content);
-  helpEmail.hidden = false;
-  helpEmail.focus();
+  const note=find("#ticket-note"), submit=find("#help-form button");
+  helpEmail.hidden=false;
+  if(!account){note.textContent="Sign in and send again to save your request, or use email.";find(".client-actions a").click();return}
+  submit.disabled=true;
+  try{
+    const requests=await api("support",{message:message.value,topic,reference:referenceInput.value});
+    note.textContent="Request "+requests[0].id+" received. Track it in My Hub.";
+    message.value="";helpEmail.hidden=true;
+  }catch(err){note.textContent=err.message}finally{submit.disabled=false}
 });
 
 renderProducts(page === "products");
@@ -1324,9 +1331,15 @@ function buyer() {
   return account;
 }
 installCustomerSignIn();
+find("#coverage").onsubmit=async e=>{
+ e.preventDefault();const form=e.currentTarget, note=form.querySelector("p"), button=form.querySelector("button");
+ button.disabled=true;
+ try{const r=await api("pin",{pin:form.querySelector("input").value});note.textContent=r.served?"Covered · "+r.states.join(" / ")+" · COD up to "+money.format(r.limit):"Outside our Northeast delivery network."}catch(err){note.textContent=err.message}finally{button.disabled=false}
+};
+
 async function payServer(d, rows, total) {
   const current = await api("session");
-  if (current.user?.email !== d.owner) {
+  if (current.user?.profileKey !== d.owner) {
     find(".client-actions a").click();
     throw Error("Sign in with the account that started this order.");
   }
@@ -1338,6 +1351,7 @@ async function payServer(d, rows, total) {
     method: "cod",
     amount: total,
     variants: rows.map((l) => l.p.variant || ""),
+    backorders:rows.map(l=>l.p.availability==="Backorder"),
     prices: rows.map((l) => l.p.price),
   });
   return r;
@@ -1587,10 +1601,11 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
  <div class="item-price"><b>${priceLabel(p)}</b> ${p.oldPrice ? "<del>" + money.format(p.oldPrice) + "</del> <strong>" + p.discount + "</strong>" : ""}</div>
  <div class="item-availability">${p.dispatch}</div>
  <h2>Key features</h2><ul class="item-specs">${[...new Set([...p.specs, p.fuel].filter(Boolean))].map((s) => "<li>" + s + "</li>").join("")}</ul>
+ <p class="codPolicy">${p.price>50000?"Above the ₹50,000 COD limit · Contact support for ordering":"Northeast delivery · COD up to ₹50,000"}</p>
  <div class="item-actions">${price ? `<button id="item-add">${cartIcon} Add to cart</button><button id="item-buy">Buy now ${icon('<path d="M3 12h17m-6-6 6 6-6 6"/>')}</button>` : !p.displayPrice ? `<a class="primary" href="?page=help&model=${encodeURIComponent(p.name)}#enquire">Enquire about price</a>` : ""}</div>
  <div class="item-delivery"><h2>${truck} Delivery details</h2>
  <form id="item-pin"><input aria-label="Delivery PIN code" inputmode="numeric" pattern="[1-9][0-9]{5}" required maxlength="6" placeholder="6-digit PIN code" title="Enter a valid six-digit Indian PIN code"><button>Use PIN</button></form>
- <p id="pin-note" role="status">The seller confirms delivery dates and charges for your PIN code.</p></div>
+ <p id="pin-note" role="status">Enter a Northeast PIN to check coverage.</p></div>
  </section></div>
  <section class="assurance"><h2>${shield} Shop with peace of mind</h2>
  <div><strong>Confirm the details</strong><p>Review the model, price and delivery terms with the seller before payment.</p></div>
@@ -1659,7 +1674,7 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
       .then(
         (r) =>
           (note.textContent = r.served
-            ? "Delivery available"
+            ? ((p.price+(p.price<5000?99:0)+r.fee)>r.limit?"Delivery available · Above COD limit":"Delivery available · COD eligible for one unit")
             : "Outside delivery area"),
       )
       .catch((e) => (note.textContent = e.message));
@@ -1915,7 +1930,7 @@ const flowCart = "hind-machines-cart-v1",
 const validLine = (p, q) =>
   p &&
   p.price !== null &&
-  p.availability === "In Stock" &&
+  ["In Stock","Backorder"].includes(p.availability) &&
   Number.isInteger(q) &&
   q > 0 &&
   q <= (p.limit || 99);
@@ -1927,7 +1942,9 @@ function selectedCart() {
 }
 function updateSelection() {
   const items = selectedCart();
-  find("#checkout").disabled = !items.length;
+  const above=items.reduce((s,i)=>s+i.quantity*i.product.price,0)+(config?.fee||0)>50000;
+  find("#large-order").hidden=!above;
+  find("#checkout").disabled = !items.length||above;
   find("#cart-total").textContent = items.length
     ? "Subtotal " +
       money.format(
@@ -1998,12 +2015,19 @@ function addSelection(p, q) {
 }
 function startCheckout(items, origin) {
   if (config && !config.ordering) {
-    announce("Ordering is currently unavailable.");
+    announce("Checkout is offline. Contact support for ordering help.");
     return;
   }
   if (!items.length || !items.every((i) => validLine(i.product, i.quantity))) {
     announce("Check your selection and available quantity.");
     return;
+  }
+  if(items.reduce((sum,i)=>sum+i.product.price*i.quantity,0)+(config?.fee||0)>50000){
+    const limitBox=document.createElement("dialog");
+    limitBox.className="orderPanel";limitBox.innerHTML='<h2>Above the ₹50,000 COD limit</h2><p>Reduce the quantity or ask our team about a larger order.</p><button class="secondary">Go back</button> <a class="primary">Contact support</a>';
+    limitBox.querySelector("a").href="/?page=help&model="+encodeURIComponent(items[0].product.name)+"#enquire";
+    limitBox.querySelector("button").onclick=()=>limitBox.close();
+    limitBox.onclose=()=>limitBox.remove();document.body.append(limitBox);limitBox.showModal();return;
   }
   if (Date.now() - launchTime < 750) return;
   launchTime = Date.now();
@@ -2089,7 +2113,7 @@ function startCheckout(items, origin) {
     back = icon("M20 12H4m7-7-7 7 7 7"),
     tick = icon("M4 12l5 5L20 6");
   const steps = ["Delivery Address", "Order Summary", "Payment"];
-  const addressKey = () => "hm-addresses-" + (buyer()?.email || "guest");
+  const addressKey = () => "hm-addresses-" + (buyer()?.profileKey || "guest");
   const book = () => storedList(addressKey());
   const str = (a) =>
     [
@@ -2126,7 +2150,7 @@ function startCheckout(items, origin) {
             ? row.p.name.split(" · ")[0] + " · " + line.variant
             : row.p.name,
         variant: line.variant,
-        price: line.price,
+        price: line.price, availability:line.backorder?"Backorder":"In Stock",
         oldPrice: Math.max(row.p.oldPrice || 0, line.price),
         discount: "",
       };
@@ -2179,7 +2203,7 @@ function startCheckout(items, origin) {
     const user = buyer();
     root.innerHTML = `<div class="flow-bar"><button id="previous">${back} ${step === 1 ? "Back to shop" : step === 4 ? "My Hub" : "Back"}</button>
    <span><span id="mode-note">Checking session…</span></span>
-   <button id="signin">${esc(user?.name || user?.email || "Sign in")}</button></div>
+   <button id="signin">${esc(user?.name || user?.email || user?.phone || "Sign in")}</button></div>
    ${step <= 3 ? '<nav aria-label="Checkout steps">' + steps.map((title, i) => `<button data-stepno="${i + 1}" ${i + 1 >= step ? "disabled" : ""} class="${i + 1 === step ? "now" : i + 1 < step ? "past" : ""}"><b>${i + 1 < step ? tick : i + 1}</b>${title}</button>`).join("") + "</nav>" : ""}
    <div id="flow-body"></div>`;
     find(".flow-bar").prepend(find(".header .wordmark").cloneNode(true));
@@ -2204,11 +2228,11 @@ function startCheckout(items, origin) {
       area.querySelector("button").onclick = find("#signin").onclick;
       return;
     }
-    if (d.owner && d.owner !== user.email) {
+    if (d.owner && d.owner !== user.profileKey) {
       area.textContent = "Sign in with the account that started checkout.";
       return;
     }
-    d.owner = user.email;
+    d.owner = user.profileKey;
     persist();
     if (step === 1) delivery(area);
     else if (step === 2) summary(area);
@@ -2271,6 +2295,7 @@ function startCheckout(items, origin) {
       if (pinCheck(pin)) return;
       try {
         const r = await api("pin", { pin });
+        if(f.elements.pin.value===pin && r.states?.length===1&&!f.elements.state.value){f.elements.state.value=r.states[0].toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());draft()}
         if (f.elements.pin.value === pin)
           find("#delivery-state").textContent = r.served
             ? "Delivery available"
@@ -2366,7 +2391,7 @@ function startCheckout(items, origin) {
           p,
           q,
         }) => `<div class="line-item"><img alt="" src="${p.image}"><div><strong>${esc(p.name)}</strong><p>${esc(p.fuel || p.specs[0])} · Qty ${q}</p>
-   ${detail ? "<p>Est. delivery " + eta() + "</p>" : ""}</div><div><b>${fmt(p.price * q)}</b>${p.oldPrice ? "<del>" + fmt(p.oldPrice * q) + "</del><em>" + esc(p.discount) + "</em>" : ""}</div></div>`,
+   ${p.availability==="Backorder"?"<p>Backorder · Ships after restock</p>":detail ? "<p>Est. delivery " + eta() + "</p>" : ""}</div><div><b>${fmt(p.price * q)}</b>${p.oldPrice ? "<del>" + fmt(p.oldPrice * q) + "</del><em>" + esc(p.discount) + "</em>" : ""}</div></div>`,
       )
       .join("");
   }
@@ -2417,7 +2442,7 @@ function startCheckout(items, origin) {
           r.total !== total() ||
           r.lines.some(
             (l, i) =>
-              rows[i].p.price !== l.price ||
+              (rows[i].p.availability==="Backorder")!==l.backorder || rows[i].p.price !== l.price ||
               (rows[i].p.variant || "") !== l.variant,
           )
         ) {
@@ -2444,7 +2469,7 @@ function startCheckout(items, origin) {
     persist();
     area.innerHTML =
       '<div class="flow-grid"><section class="box"><h1>Cash on delivery</h1><p>Pay when your order arrives.</p>' +
-      address(d.address) +
+      (rows.some(l=>l.p.availability==="Backorder")?"<p><strong>Backorder</strong> · Ships after restock. Delivery date to be confirmed.</p>":"")+address(d.address) +
       "</section>" +
       prices('<p id="pay-msg" role="alert"></p>' + button("Place Order")) +
       "</div>";

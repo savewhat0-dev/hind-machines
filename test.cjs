@@ -102,9 +102,9 @@ test("store and staff integration", async (t) => {
   assert.match(response.headers.get("content-type"),/image\/webp/);
   assert((await response.arrayBuffer()).byteLength>0);
 }
-  assert.equal((await listed()).filter(p=>p.price??p.displayPrice).length,8);
+  assert.equal((await listed()).filter(p=>p.price??p.displayPrice).length,246);
   await change("products", "Save", { ...unpriced, price: 1234 }, 9);
-  assert.equal((await listed()).find((x) => x.id === 9).displayPrice, 1234);
+  assert.equal((await listed()).find((x) => x.id === 9).price, 1234);
   await change("products", "Save", { ...unpriced, price: "" }, 9);
   assert.equal((await listed()).length, 246);
   assert.equal((await db()).products.length, 246);
@@ -286,4 +286,14 @@ test("snapshot opens independently and preserves committed data", async () => {
   const copy = new DatabaseSync(file, { readOnly: true });
   assert.equal(copy.prepare("select x from records").get().x, "verified");
   copy.close();
+});
+
+test("net balance separates sales, logistics, refunds, operating costs and pending COD",()=>{
+ const report=require("./financials.cjs");
+ const received={reserved:true,state:"paid",total:5000,goodsCost:2100,logisticsCost:260,otherCost:30,collectedAt:1};
+ const unpaid={reserved:true,state:"cod",total:2500};
+ const f=report([received,unpaid],[{amount:500}]);
+ assert.equal(f.net,2110);assert.equal(f.pending,2500);assert.equal(f.settling,5000);
+ assert.equal(report([{...received,refunded:5000,receivedAt:1}],[]).net,-290);
+ assert.equal(report([{...received,goodsCost:null}],[]).missing,1);
 });

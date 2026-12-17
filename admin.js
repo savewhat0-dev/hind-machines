@@ -211,7 +211,7 @@ const cols = {
   hidden: "name sku category",
   inventory: "sku name site stock",
   collections: "name description",
-  customers: "name email city orderCount spend",
+  customers: "name email phone city orderCount spend",
   segments: "name count",
   campaigns: "name source visits",
   cards: "code amount balance disabled",
@@ -600,7 +600,7 @@ function render() {
     const empty =
       search || filter || pricing!=="all"
         ? "No matching records. " + btn("Clear filters", 'id="clear"')
-        : `<svg width="92" height="72" viewBox="0 0 90 72" fill="none" stroke="#969ba3" stroke-width="2"><path d="${page === "reports" ? "M14 57H78M24 50V31M44 50V12M64 50V23" : type === "products" ? "M12 22L45 8L78 22V51L45 65L12 51ZM12 22L45 36L78 22M45 36V65" : "M24 9H66V63L56 56L45 63L34 56L24 63ZM34 22H56M34 32H50"}"/><circle cx="68" cy="49" r="7" fill="#c40718" stroke="white"/></svg><h2>${emptyCopy(page)[0]}</h2><p>${emptyCopy(page)[1]}</p>${add ? btn(createText(page), 'id="new"') : go(["orders", "overview", "dashboard"].includes(page) ? "drafts" : "products")}`;
+        : ["orders","drafts","cod"].includes(page)?orderBlank(page,add): `<svg width="92" height="72" viewBox="0 0 90 72" fill="none" stroke="#969ba3" stroke-width="2"><path d="${page === "reports" ? "M14 57H78M24 50V31M44 50V12M64 50V23" : type === "products" ? "M12 22L45 8L78 22V51L45 65L12 51ZM12 22L45 36L78 22M45 36V65" : "M24 9H66V63L56 56L45 63L34 56L24 63ZM34 22H56M34 32H50"}"/><circle cx="68" cy="49" r="7" fill="#c40718" stroke="white"/></svg><h2>${emptyCopy(page)[0]}</h2><p>${emptyCopy(page)[1]}</p>${add ? btn(createText(page), 'id="new"') : go(["orders", "overview", "dashboard"].includes(page) ? "drafts" : "products")}`;
     el("#table").innerHTML = !records.length
       ? '<article class="empty">' + empty + "</article>"
       : page === "hidden"
@@ -783,7 +783,7 @@ function openRow(r, override) {
   let input = "",
     commands = [];
   const field = (k, v = "") => {
-    const bool = ["hidden", "disabled", "published"].includes(k);
+    const bool = ["hidden", "disabled", "published","backorder"].includes(k);
     const options = {
       image: db.images,
       collection: db.collections.map((x) => x.name),
@@ -799,6 +799,12 @@ function openRow(r, override) {
         sellerState: "Seller state",
         legalName: "Registered business name",
         openingStock: "Opening stock · Main",
+        defaultFreight:"Default logistics per order (₹)",
+        backorder:"Allow backorders when stock reaches zero",
+        unitCost:"Purchase cost per unit (₹)",
+        goodsCost:"Total product cost (₹)",
+        logisticsCost:"Actual logistics (₹)",
+        otherCost:"Other order costs (₹)",
         oldPrice: "List price (₹)",
         price: "Selling price (₹)",
         dispatch: "Dispatch estimate",
@@ -940,6 +946,11 @@ function openRow(r, override) {
       ) {
         input += field("reference");
         commands.push(r.collectedAt ? "Settle COD" : "Collect COD");
+      }
+      if(db.owner||db.role==="Finance Manager"){
+         if(r.awaitingStock)input+='<p>Backorder · Receive stock before dispatch.</p>';
+         input+=field("goodsCost",r.goodsCost??"")+field("logisticsCost",r.logisticsCost??"")+field("otherCost",r.otherCost??"");
+         commands.push("Save costs");
       }
     } else if (t === "cards" && !r.disabled) {
       input = field("code") + field("amount");
@@ -1384,6 +1395,7 @@ function cell(r, k) {
     );
   if (k === "at") return esc(new Date(r.at).toLocaleString("en-IN"));
   const v = r[k];
+  if(k==="fulfilment" && r.awaitingStock && !r.cancelled)return "Awaiting stock";
   if(k==="price" && !v && page==="products")return '<span class="needsPrice">Needs price</span>';
  if(k==="hidden" && !v && !r.price && page==="products")return "Listed · enquiry only";
   if (v == null) return "—";
@@ -1538,6 +1550,7 @@ function emptyCopy(t) {
     ];
   return (
     {
+      cod:["No cash-on-delivery orders","Collections and courier settlements will appear here."],
       drafts: [
         "Manually create orders and invoices",
         "Add customer details and products, then save the order as a draft.",
@@ -1640,7 +1653,7 @@ function groupFields(t) {
         "quantity",
         "delta",
         "price",
-        "oldPrice",
+        "oldPrice","unitCost","goodsCost","logisticsCost","otherCost","defaultFreight",
         "amount",
         "position",
         "limit",
@@ -1907,4 +1920,9 @@ function historySummary() {
       .join("") +
     "</div></article>"
   );
+}
+
+function orderBlank(kind,add){
+ const path={orders:"M18 35 50 18 82 35 50 52Z M18 35V69L50 86 82 69V35M50 52V86M34 27 66 44V57",drafts:"M26 16H65L76 27V80H26Z M39 33H60M39 45H59M39 57H48 M51 70 56 58 79 35 86 42 63 65Z",cod:"M10 29H61V69H10ZM61 42H77L89 56V69H61ZM22 70a8 8 0 1 0 16 0a8 8 0 1 0-16 0M66 70a8 8 0 1 0 16 0a8 8 0 1 0-16 0M27 39H46M27 45H46M32 39Q48 50 30 52L40 61"}[kind];
+ return '<div class="orderBlank"><svg aria-hidden="true" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#fff0f1"/><path fill="white" stroke="#bd0a1b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="'+path+'"/></svg><h2>'+emptyCopy(kind)[0]+'</h2><p>'+emptyCopy(kind)[1]+'</p>'+(kind==="drafts"&&add?btn("Create draft",'id="new"',true):kind==="cod"?go("orders"):db.owner?go("drafts"):go("overview"))+'</div>';
 }

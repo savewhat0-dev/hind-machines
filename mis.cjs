@@ -13,6 +13,7 @@ module.exports = ({
   origin,
   live,
   html,
+  pins,
   commerce,
 }) => {
   db.exec(fs.readFileSync("migration.sql", "utf8"));
@@ -110,6 +111,16 @@ module.exports = ({
       })),
     });
   const initial = read();
+  // One-time import for original SKUs only. Preserve merchant overrides and later edits.
+  if(!get("catalog-pricing-v1")){
+    for(const p of initial.products){
+      const original=seed.find(x=>x.id===p.id && x.sku===p.sku);
+      if(!original)continue;
+      if(!p.price && p.name===original.name)p.price=original.price;
+      p.backorder??=true;
+    }
+    save(initial);set("catalog-pricing-v1",true);
+  }
   for (const key of ["expenses", "support", "couriers"]) initial[key] ??= [];
   for (const p of initial.products)
     p.image = "/media/" + resolveImage(p.image.slice(7, -5)) + ".webp";
@@ -208,7 +219,7 @@ module.exports = ({
           {
             price: p.price,
             variant: p.variant,
-            stock: p.stockBySite.Main || 0,
+            backorder:p.backorder===true,stock: p.stockBySite.Main || 0,
           },
         ]),
     );
@@ -308,6 +319,7 @@ module.exports = ({
           discount(o.lines, o.coupon, o.id) === o.saving,
           "Discount changed",
         );
+      let costsKnown=true, goodsCost=0;
       for (const l of o.lines) {
         const p = find(s.products, l.id);
         check(priced(p) && p.price === l.price, "Product changed");
@@ -318,8 +330,14 @@ module.exports = ({
           hsn: p.hsn || "",
           tax: p.tax ?? "",
         });
-        move(s, p.sku, "Main", -l.q, actor, o.id);
+        if(p.unitCost==null || p.unitCost==="")costsKnown=false;else goodsCost+=p.unitCost*l.q;
+        if(l.backorder){
+          check(p.backorder===true && !p.stockBySite.Main,"Stock changed. Review your cart.");
+          o.awaitingStock=true;
+        }else move(s,p.sku,"Main",-l.q,actor,o.id);
       }
+      o.goodsCost=costsKnown?goodsCost:null;
+      o.logisticsCost=s.preferences[0].defaultFreight??null;
       const pref = s.preferences[0];
       o.seller = {
         name: pref.legalName,
@@ -353,7 +371,7 @@ module.exports = ({
     });
   const fields = {
     products:
-      "name brand price oldPrice variant category collection hidden fuel dispatch hsn tax",
+      "name brand price oldPrice unitCost backorder variant category collection hidden fuel dispatch hsn tax",
     collections: "name description",
     drafts: "name phone address sku quantity",
     purchases: "supplier sku quantity site",
@@ -367,7 +385,7 @@ module.exports = ({
     discounts: "code amount start end limit sku collection disabled",
     pages: "title slug body published",
     preferences:
-      "title description image supportEmail salesEmail whatsapp businessAddress legalName gstin sellerState",
+      "title description image supportEmail salesEmail whatsapp businessAddress legalName gstin sellerState defaultFreight",
     slides: "image title line caption alt product position disabled",
   };
   const images = fs
@@ -392,7 +410,9 @@ module.exports = ({
     if (type === "orders") {
       const o = get("order:" + id);
       check(o?.reserved && !o.cancelled, "Order unavailable");
-      if (
+      if(action==="Save costs"){
+        for(const k of ["goodsCost","logisticsCost","otherCost"])o[k]=a[k]===""||a[k]==null?null:int(a[k],0);
+      }else if (
         [
           "Return",
           "Exchange",
@@ -470,7 +490,7 @@ module.exports = ({
         );
         o.cancelled = true;
         o.fulfilment = "Cancelled";
-        for (const l of o.lines) move(s, l.sku, "Main", l.q, actor, id);
+        for (const l of o.lines) if(!l.backorder)move(s, l.sku, "Main", l.q, actor, id);
       } else if (action === "Refund") {
         check(
           o.state === "paid" &&
@@ -497,12 +517,18 @@ module.exports = ({
               o.fulfilment !== "Delivered",
           );
           o.tracking = a.tracking;
-          if (action === "Dispatch") o.fulfilment = "Dispatched";
+          if(action==="Dispatch"){
+            if(o.awaitingStock){
+              for(const l of o.lines)if(l.backorder)move(s,l.sku,"Main",-l.q,actor,id);
+              o.awaitingStock=false;
+            }
+            o.fulfilment="Dispatched";
+          }
         }
       }
       set("order:" + id, o);
       audit(actor, action, id, o.fulfilment);
-      notify(o, action);
+      if(action!=="Save costs")notify(o, action);
     } else if (type === "inventory") {
       move(s, a.sku, a.site, int(a.delta, -1000000), actor, String(a.reason));
     } else {
@@ -556,6 +582,9 @@ module.exports = ({
             r.tax === "" || /^\d{1,2}(\.\d{1,3})?$/.test(r.tax),
             "Enter the GST percentage",
           );
+          check([true,false,""].includes(r.backorder),"Check backorder setting.");
+          r.backorder=r.backorder===true;
+          r.unitCost=r.unitCost===""?null:int(r.unitCost,0);
           r.price = r.price ? int(r.price) : null;
           r.oldPrice = r.oldPrice ? int(r.oldPrice) : null;
           check(
@@ -650,6 +679,7 @@ module.exports = ({
         if (["slides", "preferences"].includes(type))
           check(images.includes(r.image), "Select a media asset");
         if (type === "preferences") {
+          r.defaultFreight=r.defaultFreight===""?null:int(r.defaultFreight,0);
           check(
             !r.gstin || /^[0-9]{2}[A-Z0-9]{13}$/.test(r.gstin),
             "Check the GSTIN",
@@ -1079,15 +1109,11 @@ module.exports = ({
           uploads: [...uploads].reverse(),
           originals: aliases,
           timezone: env.REPORT_TIMEZONE || "Asia/Kolkata",
-          pins: owner
-            ? (env.SERVICE_PINS || "")
-                .split(",")
-                .map((v) => v.trim())
-                .filter(Boolean)
-            : [],
+          pins: owner?[...pins]:[],
           integrations: owner
             ? {
                 Google: !!env.GOOGLE_CLIENT_ID,
+                "Mobile OTP":require("./phone-login.cjs").ready,
                 "Email codes": require("./email-codes.cjs").configured,
                 Notifications: !!(env.NOTIFY_URL && env.NOTIFY_TOKEN),
                 Shipping: !!(env.SHIPPING_URL && env.SHIPPING_TOKEN),
@@ -1099,6 +1125,7 @@ module.exports = ({
                 Date.now() - 300000,
               ).n
             : null,
+          financials: (owner||role==="Finance Manager") ? require("./financials.cjs")(orders(),s.expenses):null,
           allowedModules,
           role,
           sessions: owner ? commerce.sessions() : [],
@@ -1126,6 +1153,7 @@ module.exports = ({
                   fulfilment,
                   lines,
                   id,
+                  ...(role==="Finance Manager"?{goodsCost:get("order:"+id).goodsCost,logisticsCost:get("order:"+id).logisticsCost,otherCost:get("order:"+id).otherCost}:{}),
                   address: {},
                 }),
               )
@@ -1194,9 +1222,9 @@ module.exports = ({
           check(
             b.type === "expenses" ||
               (b.type === "orders" &&
-                ["Collect COD", "Settle COD"].includes(b.action)),
+                ["Save costs","Collect COD", "Settle COD"].includes(b.action)),
           );
-        if (["Collect COD", "Settle COD"].includes(b.action))
+        if (["Save costs","Collect COD", "Settle COD"].includes(b.action))
           check(owner || role === "Finance Manager");
         if (!owner)
           check(
@@ -1420,7 +1448,7 @@ module.exports = ({
     );
     const products = s.products
       .filter(listed)
-      .map(({ stockBySite, hidden, ...p }) => {
+      .map(({ stockBySite, hidden, unitCost, ...p }) => {
         const stats = ratings.get(p.id);
         p.rating = stats?.rating ?? null;
         p.reviews = stats?.reviews || 0;
@@ -1433,7 +1461,7 @@ module.exports = ({
             p.dispatch = "Available";
           p.limit = stockBySite.Main || 0;
           p.availability = p.stock = p.limit ? "In Stock" : "Out of Stock";
-          if (!p.limit) {
+          if (!p.limit && p.backorder){p.stock=p.availability="Backorder";p.dispatch="Backorder · Ships after restock";p.limit=99;} else if (!p.limit) {
             p.dispatch = "Out of stock";
             p.displayPrice = p.price; p.price = null;
           }
@@ -1537,6 +1565,18 @@ module.exports = ({
         ),
       ),
     route: (req, res) => context.run(device(req), () => route(req, res)),
+    support(user,b){
+      const key="ticket-rate:"+user.id;
+      const state=read();
+      if(b.message!==undefined){
+        const msg=String(b.message).trim(), ref=String(b.reference||"").trim(), topic=String(b.topic||"General");
+        check(msg && msg.length<=1000 && ref.length<=100 && topic.length<=50 && !/[<>]/.test(msg+ref+topic),"Check your request.");
+        check(!get(key)||Date.now()-get(key)>15000,"Wait 15 seconds before sending another request.");
+        state.support.unshift({id:uid(),owner:user.id,name:user.email||user.phone,reference:ref,body:topic+" · "+msg,status:"Open",created:Date.now()});
+        save(state);set(key,Date.now());
+      }
+      return state.support.filter(t=>t.owner===user.id).slice(0,20).map(({id,status,reference,body})=>({id,status,reference,body}));
+    },
     inventory,
     discount,
   };

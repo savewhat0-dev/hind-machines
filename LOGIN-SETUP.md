@@ -30,7 +30,7 @@ Use a separate Google Web application client. Under Authorized JavaScript origin
 
 Configure MSG91 SendOTP with an approved Indian template containing ##OTP## for a six-digit code valid three minutes. Set MSG91_AUTH_KEY and MSG91_TEMPLATE_ID manually in Render. Leave both absent to hide SMS. No Twilio credentials are used. Provider documentation https://docs.msg91.com/en/otp/sendotp
 
-First sign in by email or Google, open Profile and select Verify mobile. Verify your Indian number via SMS, sign out, then choose Use mobile OTP. Only a linked number can sign in. Delivery contact numbers remain separate. Test real SMS and Google, code expiry, resending and checkout after deploying.
+With both SMS settings present, enter an Indian mobile number and verify the six-digit SMS. A first successful verification creates a mobile account. Existing email and Google users should sign in first and link their number in Profile to keep their order history. A delivery phone is never used as login proof. The official Google button requires GOOGLE_CLIENT_ID.
 
 ## Files
 
@@ -40,4 +40,4 @@ First sign in by email or Google, open Profile and select Verify mobile. Verify 
 
 ## Product visibility
 
-In Products choose Needs price, then Edit. Enter the approved selling price in whole rupees. Save with Hidden unchecked to list it. Stock is managed separately under Inventory. An out-of-stock item retains its price but cannot be purchased. Clearing the price keeps the listing visible for enquiries. Check Hidden to unlist it without deleting the record. On a fresh database, all 246 products start with zero stock. Enter verified stock counts before taking orders. Existing inventory and manually hidden products are preserved.
+See STORE-SETUP.md for selling prices, backorders, COD and shipping.

@@ -32,8 +32,8 @@ async function syncCustomer(user, merge = false) {
     }
     return;
   }
-  const p = await api("profile", { email: user.email });
-  profileKey = user.email;
+  const p = await api("profile", { email: user.profileKey });
+  profileKey = user.profileKey;
   syncing = true;
   try {
     for (const [field, state] of [
@@ -72,6 +72,21 @@ async function syncCustomer(user, merge = false) {
     const heading = document.createElement("h3");
     heading.textContent = "Your orders · " + p.orders.length;
     hub.append(heading);
+    if(document.querySelector("#hub-orders #accountOrders")){
+      const panel=document.createElement("div");panel.className="ticketList";
+      document.querySelector("#account .ticketList")?.remove();
+      document.querySelector("#account").append(panel);
+      api("support",{}).then(items=>{
+        if(!items.length)return;
+        panel.innerHTML="<h3>Support requests</h3>";
+        for(const item of items){
+          const title=document.createElement("strong"),summary=document.createElement("p");
+          title.textContent=item.id+" · "+item.status;summary.textContent=item.body;
+          panel.append(title,summary)
+        }
+      }).catch(()=>panel.textContent="Could not load support requests.");
+    }
+    if(!p.orders.length)hub.insertAdjacentHTML("beforeend",'<div class="hubBlank"><img width="80" height="80" alt="" src="/hind-machines-logo.png"><strong>No orders yet</strong><a class="primary" href="/?page=home#catalog">Shop equipment</a></div>');
     for (const o of p.orders) {
       const row = document.createElement("button");
       row.className = "accountOrder";
@@ -83,6 +98,14 @@ async function syncCustomer(user, merge = false) {
         "   ·   " +
         o.fulfilment +
         "  ›";
+      const text=row.textContent;
+      row.replaceChildren();
+      const info=document.createElement("span"),status=document.createElement("small");
+      info.textContent=o.lines[0]?.name||"Order";
+      status.textContent=text;
+      const product=catalog.find(x=>x.id===o.lines[0]?.id);
+      if(product){const image=new Image();image.src=product.image;image.alt="";row.append(image)}
+      info.append(status);row.append(info);
       row.onclick = () => orderPanel(o);
       hub.append(row);
     }
@@ -95,6 +118,7 @@ function orderPanel(o) {
     '<button class="exitPanel">Close</button><h2>Track order</h2><p></p><div class="journey"></div><div class="lineItems"></div>';
   d.querySelector("p").textContent =
     "HM-" + o.id + " · " + o.fulfilment + " · " + money.format(o.total);
+  if(o.fulfilment==="Unfulfilled"&&o.lines.some(l=>l.backorder))d.querySelector("p").textContent+=" · Awaiting stock";
   for (const l of o.lines) {
     const line = document.createElement("p");
     line.textContent =

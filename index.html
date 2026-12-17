@@ -85,21 +85,21 @@
     <div class="equipment-guide-end"><a class="primary" href="?page=home#catalog">Browse all equipment ↗</a></div>
   </section>
   <section class="shell hub-page" id="hub" aria-labelledby="hub-title">
-    <div class="service-heading"><p class="eyebrow"><span></span> Hind Machines</p><h1 id="hub-title">My Hub</h1><p>Your orders, saved machines and comparisons.</p></div>
+    <div class="service-heading"><p class="eyebrow"><span></span> Hind Machines</p><h1 id="hub-title">My Hub</h1><p>Track deliveries, manage equipment and get help.</p></div>
     <div class="hub-dashboard">
-      <div class="help-card" id="account"><h2>Buying tools</h2><div class="hub-actions"><a href="?page=products&saved=1#catalog"><span>Saved machines</span><strong id="hub-saved">0</strong></a><button type="button" id="hub-compare"><span>Compare machines</span><strong id="hub-compare-count">0</strong></button><a href="?page=help&topic=account#enquire"><span>Account support</span><strong aria-hidden="true">↗</strong></a></div></div>
+      <div class="help-card" id="account"><h2>Quick actions</h2><div class="hub-actions"><a href="#hub-orders"><span>Track orders</span><strong>↘</strong></a><a href="?page=products&saved=1#catalog"><span>Saved machines</span><strong id="hub-saved">0</strong></a><button type="button" id="hub-compare"><span>Compare machines</span><strong id="hub-compare-count">0</strong></button><a href="?page=help&topic=account#enquire"><span>Account support</span><strong aria-hidden="true">↗</strong></a></div></div>
       <div class="help-card" id="hub-orders"><a class="secondary" href="?page=help&topic=track#enquire">Track an order ↗</a></div>
     </div>
   </section>
   <section class="shell help-page" id="help" aria-labelledby="help-title">
-    <div class="service-heading"><p class="eyebrow"><span></span> Hind Machines</p><h1 id="help-title">Customer service</h1><p>Get help with equipment, orders and replacement parts.</p></div>
+    <div class="service-heading"><p class="eyebrow"><span></span> Hind Machines</p><h1 id="help-title">Customer service</h1><p>Orders, repairs and parts for Northeast India.</p></div>
     <nav class="service-nav" aria-label="Customer service shortcuts"><a href="?page=help&topic=contact#enquire">Enquiry</a><a href="?page=help&topic=track#enquire">Track Order</a><a href="?page=help&topic=seller#enquire">Become a Seller</a><a href="?page=help&topic=parts#enquire">Parts &amp; Service</a><a href="#faq">FAQs</a><a href="#contact">Contact</a></nav>
     <div class="help-layout">
       <div class="help-topics">
-        <section class="help-card" id="faq"><h2>Frequently asked questions</h2><details><summary>How do I order a product?</summary><p>Select Buy now or check out from your cart. Confirm your address and order summary before placing your order.</p></details><details><summary>How do I track my order?</summary><p>Sign in and open My Hub to view your orders and delivery updates.</p></details><details><summary>How do I pay?</summary><p>Pay on delivery for eligible PIN codes and order amounts.</p></details></section>
+        <section class="help-card" id="faq"><h2>Check delivery</h2><form id="coverage"><label>Delivery PIN<input required inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}" placeholder="Enter your PIN"></label><button class="primary">Check PIN</button><p role="status"></p></form><h2>Frequently asked questions</h2><details><summary>How do I order a product?</summary><p>Select Buy now or check out from your cart. Backorders ship after restock. Confirm your address and order summary before placing your order.</p></details><details><summary>How do I track my order?</summary><p>Sign in and open My Hub to view your orders and delivery updates.</p></details><details><summary>How do I pay?</summary><p>Pay on delivery for eligible PIN codes and order amounts.</p></details></section>
       </div>
       <div>
-        <section class="help-card" id="enquire"><h2 id="enquiry-heading">Send an enquiry</h2><p id="enquiry-description">Include the product model or order reference if you have one.</p><form id="help-form"><label for="help-topic">Topic</label><select name="topic" id="help-topic"><option value="contact">General support</option><option value="track">Track Order</option><option value="parts">Parts &amp; Service</option><option value="seller">Become a Seller</option><option value="account">Account help</option></select><label for="help-reference" id="help-reference-label">Order reference or model</label><input name="reference" id="help-reference" maxlength="100"><label for="help-message">Message</label><textarea name="message" id="help-message" rows="4" maxlength="1000" required></textarea><button class="primary" type="submit">Prepare support email</button><a class="secondary" id="help-email" hidden>Open support email ↗</a></form></section>
+        <section class="help-card" id="enquire"><h2 id="enquiry-heading">Send an enquiry</h2><p id="enquiry-description">Include the product model or order reference if you have one.</p><form id="help-form"><label for="help-topic">Topic</label><select name="topic" id="help-topic"><option value="contact">General support</option><option value="track">Track Order</option><option value="parts">Parts &amp; Service</option><option value="seller">Become a Seller</option><option value="account">Account help</option></select><label for="help-reference" id="help-reference-label">Order reference or model</label><input name="reference" id="help-reference" maxlength="100"><label for="help-message">Message</label><textarea name="message" id="help-message" rows="4" maxlength="1000" required></textarea><button class="primary" type="submit">Send request</button><p role="status" id="ticket-note"></p><a class="secondary" id="help-email" hidden>Open support email ↗</a></form></section>
         <section class="help-card" id="contact"><h2>Contact</h2><p><a href="mailto:support@hindmachines.com">support@hindmachines.com</a></p><p><a class="whatsapp" href="https://wa.me/919876543210" target="_blank" rel="noopener noreferrer"><span class="chat-icon" aria-hidden="true"></span> WhatsApp</a></p><p>The WhatsApp number, sales email and address below are prototype details pending confirmation.</p><p>+91 98765 43210<br>sales@hindmachines.in<br>123 GS Road, Guwahati, Assam 781005</p></section>
       </div>
     </div>
@@ -158,7 +158,7 @@
   <div class="shop-screen" data-screen="compare" hidden><div id="compare-content"></div></div>
   <div class="shop-screen" data-screen="cart">
     <div id="cart-lines"></div>
-    <div id="cart-total"></div>
+    <div id="cart-total"></div><p class="codPolicy">Northeast India · COD up to ₹50,000 per order</p><a id="large-order" href="/?page=help#enquire" hidden>Contact support about a larger order</a>
     <div class="screen-actions"><button class="secondary" type="button" data-shop-action="close">Keep shopping</button><button class="primary" id="checkout" type="button">Proceed to Checkout <span aria-hidden="true">→</span></button></div>
   </div>
 </dialog>

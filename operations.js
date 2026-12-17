@@ -169,20 +169,23 @@ function specialPage() {
       (o) => o.reserved && o.state === "paid" && !o.cancelled && !o.refunded,
     );
     if (page === "profit") {
-      const sales = sum(paid, (o) => o.total),
-        expenses = sum(db.expenses, (o) => o.amount);
-      row("Collected sales", money(sales));
-      row(
-        "Recorded expenses",
-        money(expenses),
-        "Expenses",
-        () => (location.hash = "expenses"),
-      );
-      row(
-        "Balance before unrecorded costs",
-        money(sales - expenses) +
-          " · Net profit requires complete costs and taxes.",
-      );
+      const f=db.financials;
+      if(!f){row("Financial report","Owner or finance access required");return true}
+      row(f.missing?"Provisional balance":"Balance before tax",money(f.net));
+      row("Collected sales", money(f.collected));
+      row("Refunds",money(f.refunds));
+      row("Cost of goods",money(f.goods));
+      row("Logistics",money(f.delivery),"Review orders",()=>location.hash="orders");
+      row("Other order costs",money(f.other));
+      row("Operating expenses",money(f.expenses),"Expenses",()=>location.hash="expenses");
+      row("Pending COD",money(f.pending),"COD management",()=>location.hash="cod");
+      row("Awaiting courier settlement",money(f.settling));
+      if(f.missing)row("Incomplete costs",f.missing+" orders need product or logistics costs. Enter zero for a confirmed free service.");
+      const chart=document.createElement("article");chart.className="costBars";
+      const items=[["Net sales",f.collected-f.refunds],["Goods",f.goods],["Logistics",f.delivery],["Other costs",f.other+f.expenses]];
+      const max=Math.max(1,...items.map(i=>i[1]));
+      for(const [label,value] of items){const b=document.createElement("div");b.textContent=label+" · "+money(value);const bar=document.createElement("meter");bar.max=max;bar.value=value;bar.setAttribute("aria-label",label);b.append(bar);chart.append(b)}
+      root.prepend(chart);
     } else
       for (const o of paid) {
         const complete =

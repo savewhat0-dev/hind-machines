@@ -29,13 +29,16 @@ Object.assign(process.env, {
     ":" +
     crypto.scryptSync(password, "a".repeat(48), 64).toString("hex"),
 
-  COD_ENABLED: "true",
-  SERVICE_PINS: "110001",
+  MSG91_AUTH_KEY:"test-only",MSG91_TEMPLATE_ID:"test-template",COD_ENABLED: "true",
+  SERVICE_PINS: "",
   NOTIFY_URL: "",
   SHIPPING_URL: "",
 });
 const codes = new Map();
 global.fetch = async (url, opt) => {
+  if(url.startsWith("https://control.msg91.com/api/v5/otp?")){
+   const q=new URL(url).searchParams;codes.set(q.get("mobile"),q.get("otp"));return Response.json({type:"success"});
+  }
   if (url === "https://oauth2.googleapis.com/token")
     return Response.json({ access_token: "test-access", expires_in: 3600 });
   assert(url.includes("gmail.googleapis.com"));
@@ -109,6 +112,7 @@ const server = require("./server.cjs");
         "sessions",
         "history",
         "orders",
+        "drafts",
         "cod",
         "staff",
         "dashboard",
@@ -136,12 +140,14 @@ const server = require("./server.cjs");
             document.querySelector(".lvtime")?.textContent,
           ]),
         );
+        if(width===1440 && ["orders","drafts","cod"].includes(name))await page.locator(".orderBlank").waitFor();
+        if(name==="profit")await page.locator(".costBars").waitFor();
         if (name === "products") {
           await page
             .locator(".priceTabs button")
             .last()
             .click({ timeout: 4000 });
-          assert((await page.locator("#table .needsPrice").count()) > 0);
+          assert.equal(await page.locator("#table .needsPrice").count(),0);
           await page.locator(".priceTabs button").nth(1).click();
           assert.equal(await page.locator("#table .needsPrice").count(), 0);
           assert((await page.locator("#table [data-open]").count()) > 0);
@@ -179,9 +185,12 @@ const server = require("./server.cjs");
       await demo.locator("dialog.opening").waitFor({state:"detached",timeout:3000});
       assert.equal(await demo.evaluate(()=>JSON.parse(document.querySelector("#catalog-data").textContent).products.length),246);
       await demo.goto(base+"/?page=products&item=9");
-      await demo.locator(".item-price").filter({hasText:"Price on request"}).waitFor();
-      assert.equal(await demo.locator("#item-buy").count(),0);
+      await demo.locator("#item-buy").waitFor();
+      assert.equal(await demo.locator("#item-buy").count(),1);await demo.click("#item-add");
       assert.equal(await demo.locator(".opening").count(),0);
+      await demo.goto(base+"/?page=products&item="+require("./seed.json").find(p=>p.price>50000).id);
+      await demo.click("#item-buy");
+      await demo.locator("dialog[open]").filter({hasText:"Above the ₹50,000 COD limit"}).waitFor();
       await demo.close();
       const store = await context.newPage();
       await store.setViewportSize({ width, height: 900 });
@@ -237,7 +246,7 @@ const server = require("./server.cjs");
       console.log("PASS carousel", width);
       await store.fill("#query", "brsh cutter");
       await store.waitForSelector("#products .product");
-      await store.goto(base + "/?page=products&item=1");
+      await store.goto(base + "/?page=products&item="+(width===390?9:1));
       await store.click("#item-add");
       await store.waitForTimeout(820);
       const ready = context.waitForEvent("page");
@@ -246,6 +255,7 @@ const server = require("./server.cjs");
       await pay.setViewportSize({ width, height: 900 });
       if (width === 1440) {
         await pay.click("#flow-body button");
+        await pay.getByText("Use email OTP",{exact:true}).click();
         await pay.fill("[name=mail]", "test@example.org");
         await pay.click("#member-go");
         await pay.locator("[name=otp]").waitFor();
@@ -257,12 +267,12 @@ const server = require("./server.cjs");
         name: "Buyer",
         phone: "9876543210",
         house: "A",
-        pin: "110001",
+        pin: "781001",
         street: "Road",
         area: "Block",
         district: "Central",
-        city: "Delhi",
-        state: "Delhi",
+        city: "Guwahati",
+        state: "Assam",
       }))
         await pay.fill("#shipping-form [name=" + k + "]", v);
       await pay.click("#forward");
@@ -283,9 +293,33 @@ const server = require("./server.cjs");
       await pay.goto(base + "/?page=hub");
       await pay.locator("#accountOrders .accountOrder").first().click();
       await pay.waitForSelector(".orderPanel .routeArt");
+      await pay.goto(base+"/?page=help");
+      await pay.fill("#coverage input","781001");
+      await pay.click("#coverage button");
+      await pay.getByText(/Covered · ASSAM/).waitFor();
+      if(width===1440){
+        await pay.fill("#help-message","Check order");
+        await pay.click("#help-form button");
+        await pay.getByText(/received. Track it/).waitFor();
+        await pay.goto(base+"/?page=hub");
+        await pay.locator(".ticketList strong").waitFor();
+      }
       await pay.close();
       await store.close();
     }
+    await context.clearCookies();
+    const smsPage=await context.newPage();
+    await smsPage.setViewportSize({width:390,height:900});
+    await smsPage.goto(base+"/login");
+    await smsPage.fill("#member-form [name=mobile]","9876512345");
+    await smsPage.click("#member-go");
+    await smsPage.locator("#member-form [name=otp]").waitFor();
+    await smsPage.fill("#member-form [name=otp]",codes.get("919876512345"));
+    await smsPage.click("#member-go");
+    await smsPage.waitForSelector("#member[open]",{state:"detached"});
+    await smsPage.goto(base+"/?page=hub");await smsPage.locator(".hubBlank").waitFor();
+    await smsPage.close();
+    console.log("PASS mobile OTP and account hub");
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

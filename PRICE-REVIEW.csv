@@ -1,0 +1,247 @@
+"SKU","Product","Selling price INR","Basis","Category reference","Standard INR","Grade multiplier"
+"HM-1","FieldPro X350 Petrol Brush Cutter",8499,"Existing catalogue","","",""
+"HM-2","DuraMax PT-450 Power Tiller, 9HP Diesel",64999,"Existing catalogue","","",""
+"HM-3","AgroTech AquaFlow WP-12 Water Pump",21250,"Existing catalogue","","",""
+"HM-4","Ironworks CS-58 Petrol Chainsaw, 20"" Bar",11899,"Existing catalogue","","",""
+"HM-5","TerraForce Knapsack Power Sprayer, 16L",4299,"Existing catalogue","","",""
+"HM-6","DuraMax Angle Grinder 4"", 850W",1349,"Existing catalogue","","",""
+"HM-7","AgroTech 7-Tine Cultivator, Heavy Duty",9750,"Existing catalogue","","",""
+"HM-8","Universal Carburetor Kit, 2-Stroke Brush Cutters",499,"Existing catalogue","","",""
+"HM-9","Compact straight-shaft brush cutter",7229,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",8500,0.85
+"HM-10","Compact backpack brush cutter",9779,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/backpack-brush-cutter",11500,0.85
+"HM-11","Compact loop-handle grass trimmer",5529,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/grass-cutting-machine-petrol",6500,0.85
+"HM-12","Compact cordless brush cutter",6379,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/battery-brush-cutter",7500,0.85
+"HM-13","Compact wheeled brush cutter",11049,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/wheel-type-brush-cutter",13000,0.85
+"HM-14","Compact multi-tool brush cutter",10629,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",12500,0.85
+"HM-15","Standard straight-shaft brush cutter",8499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",8500,1
+"HM-16","Standard backpack brush cutter",11499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/backpack-brush-cutter",11500,1
+"HM-17","Standard loop-handle grass trimmer",6499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/grass-cutting-machine-petrol",6500,1
+"HM-18","Standard cordless brush cutter",7499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/battery-brush-cutter",7500,1
+"HM-19","Standard wheeled brush cutter",12999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/wheel-type-brush-cutter",13000,1
+"HM-20","Standard multi-tool brush cutter",12499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",12500,1
+"HM-21","Heavy-duty straight-shaft brush cutter",11479,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",8500,1.35
+"HM-22","Heavy-duty backpack brush cutter",15529,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/backpack-brush-cutter",11500,1.35
+"HM-23","Heavy-duty loop-handle grass trimmer",8779,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/grass-cutting-machine-petrol",6500,1.35
+"HM-24","Heavy-duty cordless brush cutter",10129,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/battery-brush-cutter",7500,1.35
+"HM-25","Heavy-duty wheeled brush cutter",17549,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/wheel-type-brush-cutter",13000,1.35
+"HM-26","Heavy-duty multi-tool brush cutter",16879,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",12500,1.35
+"HM-27","Extended-reach straight-shaft brush cutter",10199,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",8500,1.2
+"HM-28","Extended-reach backpack brush cutter",13799,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/backpack-brush-cutter",11500,1.2
+"HM-29","Extended-reach loop-handle grass trimmer",7799,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/grass-cutting-machine-petrol",6500,1.2
+"HM-30","Extended-reach cordless brush cutter",8999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/battery-brush-cutter",7500,1.2
+"HM-31","Extended-reach wheeled brush cutter",15599,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/wheel-type-brush-cutter",13000,1.2
+"HM-32","Extended-reach multi-tool brush cutter",14999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",12500,1.2
+"HM-33","High-capacity straight-shaft brush cutter",13179,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",8500,1.55
+"HM-34","High-capacity backpack brush cutter",17829,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/backpack-brush-cutter",11500,1.55
+"HM-35","High-capacity loop-handle grass trimmer",10079,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/grass-cutting-machine-petrol",6500,1.55
+"HM-36","High-capacity cordless brush cutter",11629,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/battery-brush-cutter",7500,1.55
+"HM-37","High-capacity wheeled brush cutter",20149,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/wheel-type-brush-cutter",13000,1.55
+"HM-38","High-capacity multi-tool brush cutter",19379,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",12500,1.55
+"HM-39","Service-grade straight-shaft brush cutter",14449,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-brush-cutter",8500,1.7
+"HM-40","Service-grade backpack brush cutter",19549,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/backpack-brush-cutter",11500,1.7
+"HM-41","Service-grade loop-handle grass trimmer",11049,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/grass-cutting-machine-petrol",6500,1.7
+"HM-42","Compact diesel rotary power tiller",67149,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",79000,0.85
+"HM-43","Compact compact petrol power tiller",28479,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",33500,0.85
+"HM-44","Compact walk-behind diesel tractor",120699,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",142000,0.85
+"HM-45","Compact paddy-field power tiller",83299,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",98000,0.85
+"HM-46","Compact garden mini tiller",10629,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/mini-weeder",12500,0.85
+"HM-47","Standard diesel rotary power tiller",78999,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",79000,1
+"HM-48","Standard compact petrol power tiller",33499,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",33500,1
+"HM-49","Standard walk-behind diesel tractor",141999,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",142000,1
+"HM-50","Standard paddy-field power tiller",97999,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",98000,1
+"HM-51","Standard garden mini tiller",12499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/mini-weeder",12500,1
+"HM-52","Heavy-duty diesel rotary power tiller",106649,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",79000,1.35
+"HM-53","Heavy-duty compact petrol power tiller",45229,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",33500,1.35
+"HM-54","Heavy-duty walk-behind diesel tractor",191699,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",142000,1.35
+"HM-55","Heavy-duty paddy-field power tiller",132299,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",98000,1.35
+"HM-56","Heavy-duty garden mini tiller",16879,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/mini-weeder",12500,1.35
+"HM-57","Extended-reach diesel rotary power tiller",94799,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",79000,1.2
+"HM-58","Extended-reach compact petrol power tiller",40199,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",33500,1.2
+"HM-59","Extended-reach walk-behind diesel tractor",170399,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",142000,1.2
+"HM-60","Extended-reach paddy-field power tiller",117599,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",98000,1.2
+"HM-61","Extended-reach garden mini tiller",14999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/mini-weeder",12500,1.2
+"HM-62","High-capacity diesel rotary power tiller",122449,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",79000,1.55
+"HM-63","High-capacity compact petrol power tiller",51929,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",33500,1.55
+"HM-64","High-capacity walk-behind diesel tractor",220099,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",142000,1.55
+"HM-65","High-capacity paddy-field power tiller",151899,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-9hp",98000,1.55
+"HM-66","High-capacity garden mini tiller",19379,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/mini-weeder",12500,1.55
+"HM-67","Service-grade diesel rotary power tiller",134299,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",79000,1.7
+"HM-68","Service-grade compact petrol power tiller",56949,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/cultivator-tiller-weeder/prtype-diesel-power-weeder-upto-5hp?p=4&viewType=list",33500,1.7
+"HM-69","Compact spring-tine cultivator",22099,"Estimate from a comparable product category","https://kisanpe.com/blog/cultivator-price/",26000,0.85
+"HM-70","Compact rigid-tine field cultivator",18699,"Estimate from a comparable product category","https://kisanpe.com/blog/cultivator-price/",22000,0.85
+"HM-71","Compact mini rotary cultivator",15299,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-cultivator",18000,0.85
+"HM-72","Compact inter-row cultivator",27199,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-cultivator",32000,0.85
+"HM-73","Compact hand cultivator",549,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/hand-cultivator",650,0.85
+"HM-74","Standard spring-tine cultivator",25999,"Estimate from a comparable product category","https://kisanpe.com/blog/cultivator-price/",26000,1
+"HM-75","Standard rigid-tine field cultivator",21999,"Estimate from a comparable product category","https://kisanpe.com/blog/cultivator-price/",22000,1
+"HM-76","Standard mini rotary cultivator",17999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-cultivator",18000,1
+"HM-77","Standard inter-row cultivator",31999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-cultivator",32000,1
+"HM-78","Standard hand cultivator",649,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/hand-cultivator",650,1
+"HM-79","Heavy-duty spring-tine cultivator",35099,"Estimate from a comparable product category","https://kisanpe.com/blog/cultivator-price/",26000,1.35
+"HM-80","Heavy-duty rigid-tine field cultivator",29699,"Estimate from a comparable product category","https://kisanpe.com/blog/cultivator-price/",22000,1.35
+"HM-81","Heavy-duty mini rotary cultivator",24299,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-cultivator",18000,1.35
+"HM-82","Heavy-duty inter-row cultivator",43199,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-cultivator",32000,1.35
+"HM-83","Heavy-duty hand cultivator",879,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/hand-cultivator",650,1.35
+"HM-84","Extended-reach spring-tine cultivator",31199,"Estimate from a comparable product category","https://kisanpe.com/blog/cultivator-price/",26000,1.2
+"HM-85","Extended-reach rigid-tine field cultivator",26399,"Estimate from a comparable product category","https://kisanpe.com/blog/cultivator-price/",22000,1.2
+"HM-86","Extended-reach mini rotary cultivator",21599,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-cultivator",18000,1.2
+"HM-87","Compact petrol logging chainsaw",7819,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",9200,0.85
+"HM-88","Compact top-handle pruning chainsaw",6379,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/12-inch-chainsaw?p=1",7500,0.85
+"HM-89","Compact cordless garden chainsaw",5269,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-chainsaw",6200,0.85
+"HM-90","Compact corded electric chainsaw",5099,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/electric-chainsaw",6000,0.85
+"HM-91","Compact telescopic pole chainsaw",12329,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",14500,0.85
+"HM-92","Standard petrol logging chainsaw",9199,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",9200,1
+"HM-93","Standard top-handle pruning chainsaw",7499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/12-inch-chainsaw?p=1",7500,1
+"HM-94","Standard cordless garden chainsaw",6199,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-chainsaw",6200,1
+"HM-95","Standard corded electric chainsaw",5999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/electric-chainsaw",6000,1
+"HM-96","Standard telescopic pole chainsaw",14499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",14500,1
+"HM-97","Heavy-duty petrol logging chainsaw",12419,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",9200,1.35
+"HM-98","Heavy-duty top-handle pruning chainsaw",10129,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/12-inch-chainsaw?p=1",7500,1.35
+"HM-99","Heavy-duty cordless garden chainsaw",8369,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-chainsaw",6200,1.35
+"HM-100","Heavy-duty corded electric chainsaw",8099,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/electric-chainsaw",6000,1.35
+"HM-101","Heavy-duty telescopic pole chainsaw",19579,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",14500,1.35
+"HM-102","Extended-reach petrol logging chainsaw",11039,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",9200,1.2
+"HM-103","Extended-reach top-handle pruning chainsaw",8999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/12-inch-chainsaw?p=1",7500,1.2
+"HM-104","Extended-reach cordless garden chainsaw",7439,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-chainsaw",6200,1.2
+"HM-105","Extended-reach corded electric chainsaw",7199,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/electric-chainsaw",6000,1.2
+"HM-106","Extended-reach telescopic pole chainsaw",17399,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",14500,1.2
+"HM-107","High-capacity petrol logging chainsaw",14259,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/petrol-chainsaw",9200,1.55
+"HM-108","Compact portable petrol water pump",8929,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",10500,0.85
+"HM-109","Compact diesel irrigation pump",21169,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",24900,0.85
+"HM-110","Compact submersible borewell pump",7739,"Estimate from a comparable product category","https://www.moglix.com/pumps-motors/pumps/submersible-pumps/128111200",9100,0.85
+"HM-111","Compact self-priming electric pump",2719,"Estimate from a comparable product category","https://www.moglix.com/articles/pumps-motors/pumps/128110000",3200,0.85
+"HM-112","Compact trash water pump",10629,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/sewage-submersible-pump",12500,0.85
+"HM-113","Compact solar surface water pump",63749,"Estimate from a comparable product category","https://www.bajajfinserv.in/1hp-solar-water-pump-price",75000,0.85
+"HM-114","Standard portable petrol water pump",10499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",10500,1
+"HM-115","Standard diesel irrigation pump",24899,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",24900,1
+"HM-116","Standard submersible borewell pump",9099,"Estimate from a comparable product category","https://www.moglix.com/pumps-motors/pumps/submersible-pumps/128111200",9100,1
+"HM-117","Standard self-priming electric pump",3199,"Estimate from a comparable product category","https://www.moglix.com/articles/pumps-motors/pumps/128110000",3200,1
+"HM-118","Standard trash water pump",12499,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/sewage-submersible-pump",12500,1
+"HM-119","Standard solar surface water pump",74999,"Estimate from a comparable product category","https://www.bajajfinserv.in/1hp-solar-water-pump-price",75000,1
+"HM-120","Heavy-duty portable petrol water pump",14179,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",10500,1.35
+"HM-121","Heavy-duty diesel irrigation pump",33619,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",24900,1.35
+"HM-122","Heavy-duty submersible borewell pump",12289,"Estimate from a comparable product category","https://www.moglix.com/pumps-motors/pumps/submersible-pumps/128111200",9100,1.35
+"HM-123","Heavy-duty self-priming electric pump",4319,"Estimate from a comparable product category","https://www.moglix.com/articles/pumps-motors/pumps/128110000",3200,1.35
+"HM-124","Heavy-duty trash water pump",16879,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/sewage-submersible-pump",12500,1.35
+"HM-125","Heavy-duty solar surface water pump",101249,"Estimate from a comparable product category","https://www.bajajfinserv.in/1hp-solar-water-pump-price",75000,1.35
+"HM-126","Extended-reach portable petrol water pump",12599,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",10500,1.2
+"HM-127","Extended-reach diesel irrigation pump",29879,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",24900,1.2
+"HM-128","Extended-reach submersible borewell pump",10919,"Estimate from a comparable product category","https://www.moglix.com/pumps-motors/pumps/submersible-pumps/128111200",9100,1.2
+"HM-129","Extended-reach self-priming electric pump",3839,"Estimate from a comparable product category","https://www.moglix.com/articles/pumps-motors/pumps/128110000",3200,1.2
+"HM-130","Extended-reach trash water pump",14999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/sewage-submersible-pump",12500,1.2
+"HM-131","Extended-reach solar surface water pump",89999,"Estimate from a comparable product category","https://www.bajajfinserv.in/1hp-solar-water-pump-price",75000,1.2
+"HM-132","High-capacity portable petrol water pump",16279,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",10500,1.55
+"HM-133","High-capacity diesel irrigation pump",38599,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/agriculture-petrol-water-pump",24900,1.55
+"HM-134","High-capacity submersible borewell pump",14109,"Estimate from a comparable product category","https://www.moglix.com/pumps-motors/pumps/submersible-pumps/128111200",9100,1.55
+"HM-135","High-capacity self-priming electric pump",4959,"Estimate from a comparable product category","https://www.moglix.com/articles/pumps-motors/pumps/128110000",3200,1.55
+"HM-136","High-capacity trash water pump",19379,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/sewage-submersible-pump",12500,1.55
+"HM-137","High-capacity solar surface water pump",116249,"Estimate from a comparable product category","https://www.bajajfinserv.in/1hp-solar-water-pump-price",75000,1.55
+"HM-138","Compact manual knapsack sprayer",1189,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/manual-agriculture-sprayer",1400,0.85
+"HM-139","Compact battery knapsack sprayer",2039,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/battery-agriculture-sprayer",2400,0.85
+"HM-140","Compact petrol mist blower",8929,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/agricultural-sprayers/prtype-petrol-operated-sprayer?p=1&s=%7B%22completeSellOrderCount%22%3A-1%2C%22productViewCount%22%3A-1%2C%22displayActualPrice%22%3A-1%7D&viewType=list",10500,0.85
+"HM-141","Compact trolley power sprayer",18699,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/trolley-power-sprayer",22000,0.85
+"HM-142","Compact hand pressure sprayer",379,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/manual-agriculture-sprayer",450,0.85
+"HM-143","Standard manual knapsack sprayer",1399,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/manual-agriculture-sprayer",1400,1
+"HM-144","Standard battery knapsack sprayer",2399,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/battery-agriculture-sprayer",2400,1
+"HM-145","Standard petrol mist blower",10499,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/agricultural-sprayers/prtype-petrol-operated-sprayer?p=1&s=%7B%22completeSellOrderCount%22%3A-1%2C%22productViewCount%22%3A-1%2C%22displayActualPrice%22%3A-1%7D&viewType=list",10500,1
+"HM-146","Standard trolley power sprayer",21999,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/trolley-power-sprayer",22000,1
+"HM-147","Standard hand pressure sprayer",449,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/manual-agriculture-sprayer",450,1
+"HM-148","Heavy-duty manual knapsack sprayer",1889,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/manual-agriculture-sprayer",1400,1.35
+"HM-149","Heavy-duty battery knapsack sprayer",3239,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/battery-agriculture-sprayer",2400,1.35
+"HM-150","Heavy-duty petrol mist blower",14179,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/agricultural-sprayers/prtype-petrol-operated-sprayer?p=1&s=%7B%22completeSellOrderCount%22%3A-1%2C%22productViewCount%22%3A-1%2C%22displayActualPrice%22%3A-1%7D&viewType=list",10500,1.35
+"HM-151","Heavy-duty trolley power sprayer",29699,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/trolley-power-sprayer",22000,1.35
+"HM-152","Heavy-duty hand pressure sprayer",609,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/manual-agriculture-sprayer",450,1.35
+"HM-153","Extended-reach manual knapsack sprayer",1679,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/manual-agriculture-sprayer",1400,1.2
+"HM-154","Compact angle grinder",2719,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/angle-grinder",3200,0.85
+"HM-155","Compact cordless power drill",3319,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-drill",3900,0.85
+"HM-156","Compact rotary hammer drill",3569,"Estimate from a comparable product category","https://www.moglix.com/articles/power-tools/drills/114160000",4200,0.85
+"HM-157","Compact circular saw",3909,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/circular-saw",4600,0.85
+"HM-158","Compact impact wrench",4929,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-wrench",5800,0.85
+"HM-159","Compact bench grinder",3229,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/bench-grinder",3800,0.85
+"HM-160","Compact workshop welding inverter",4759,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/aryantra-welding-machine",5600,0.85
+"HM-161","Compact ratchet tool kit",1189,"Estimate from a comparable product category","https://www.moglix.com/proskit-1pk-202a-17-pcs-offset-ratchet-socket-driver-set-metric-size/mp/msn2qgx0agm60p",1400,0.85
+"HM-162","Compact hand tool set",1399,"Estimate from a comparable product category","https://www.moglix.com/alp/hand-tool-kits-under-2000",1650,0.85
+"HM-163","Standard angle grinder",3199,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/angle-grinder",3200,1
+"HM-164","Standard cordless power drill",3899,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-drill",3900,1
+"HM-165","Standard rotary hammer drill",4199,"Estimate from a comparable product category","https://www.moglix.com/articles/power-tools/drills/114160000",4200,1
+"HM-166","Standard circular saw",4599,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/circular-saw",4600,1
+"HM-167","Standard impact wrench",5799,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-wrench",5800,1
+"HM-168","Standard bench grinder",3799,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/bench-grinder",3800,1
+"HM-169","Standard workshop welding inverter",5599,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/aryantra-welding-machine",5600,1
+"HM-170","Standard ratchet tool kit",1399,"Estimate from a comparable product category","https://www.moglix.com/proskit-1pk-202a-17-pcs-offset-ratchet-socket-driver-set-metric-size/mp/msn2qgx0agm60p",1400,1
+"HM-171","Standard hand tool set",1649,"Estimate from a comparable product category","https://www.moglix.com/alp/hand-tool-kits-under-2000",1650,1
+"HM-172","Heavy-duty angle grinder",4319,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/angle-grinder",3200,1.35
+"HM-173","Heavy-duty cordless power drill",5269,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-drill",3900,1.35
+"HM-174","Heavy-duty rotary hammer drill",5669,"Estimate from a comparable product category","https://www.moglix.com/articles/power-tools/drills/114160000",4200,1.35
+"HM-175","Heavy-duty circular saw",6209,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/circular-saw",4600,1.35
+"HM-176","Heavy-duty impact wrench",7829,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-wrench",5800,1.35
+"HM-177","Heavy-duty bench grinder",5129,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/bench-grinder",3800,1.35
+"HM-178","Heavy-duty workshop welding inverter",7559,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/aryantra-welding-machine",5600,1.35
+"HM-179","Heavy-duty ratchet tool kit",1889,"Estimate from a comparable product category","https://www.moglix.com/proskit-1pk-202a-17-pcs-offset-ratchet-socket-driver-set-metric-size/mp/msn2qgx0agm60p",1400,1.35
+"HM-180","Heavy-duty hand tool set",2229,"Estimate from a comparable product category","https://www.moglix.com/alp/hand-tool-kits-under-2000",1650,1.35
+"HM-181","Extended-reach angle grinder",3839,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/angle-grinder",3200,1.2
+"HM-182","Extended-reach cordless power drill",4679,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-drill",3900,1.2
+"HM-183","Extended-reach rotary hammer drill",5039,"Estimate from a comparable product category","https://www.moglix.com/articles/power-tools/drills/114160000",4200,1.2
+"HM-184","Extended-reach circular saw",5519,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/circular-saw",4600,1.2
+"HM-185","Extended-reach impact wrench",6959,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-wrench",5800,1.2
+"HM-186","Extended-reach bench grinder",4559,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/bench-grinder",3800,1.2
+"HM-187","Extended-reach workshop welding inverter",6719,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/aryantra-welding-machine",5600,1.2
+"HM-188","Extended-reach ratchet tool kit",1679,"Estimate from a comparable product category","https://www.moglix.com/proskit-1pk-202a-17-pcs-offset-ratchet-socket-driver-set-metric-size/mp/msn2qgx0agm60p",1400,1.2
+"HM-189","Extended-reach hand tool set",1979,"Estimate from a comparable product category","https://www.moglix.com/alp/hand-tool-kits-under-2000",1650,1.2
+"HM-190","High-capacity angle grinder",4959,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/angle-grinder",3200,1.55
+"HM-191","High-capacity cordless power drill",6049,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-drill",3900,1.55
+"HM-192","High-capacity rotary hammer drill",6509,"Estimate from a comparable product category","https://www.moglix.com/articles/power-tools/drills/114160000",4200,1.55
+"HM-193","High-capacity circular saw",7129,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/circular-saw",4600,1.55
+"HM-194","High-capacity impact wrench",8989,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/cordless-impact-wrench",5800,1.55
+"HM-195","High-capacity bench grinder",5889,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/bench-grinder",3800,1.55
+"HM-196","High-capacity workshop welding inverter",8679,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/aryantra-welding-machine",5600,1.55
+"HM-197","High-capacity ratchet tool kit",2169,"Estimate from a comparable product category","https://www.moglix.com/proskit-1pk-202a-17-pcs-offset-ratchet-socket-driver-set-metric-size/mp/msn2qgx0agm60p",1400,1.55
+"HM-198","Compact carburetor kit",549,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/brush-cutter-carburetor",650,0.85
+"HM-199","Compact air filter assembly",299,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",350,0.85
+"HM-200","Compact drive belt set",809,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",950,0.85
+"HM-201","Compact rotary tiller blade set",3359,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",3950,0.85
+"HM-202","Compact brush cutter blade",379,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/outdoor-power-equipment/brush-cutter/prtype-brush-cutter-spare-parts",450,0.85
+"HM-203","Compact chainsaw chain and bar kit",1319,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/chainsaw-spare-parts",1550,0.85
+"HM-204","Compact ignition coil kit",609,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",720,0.85
+"HM-205","Compact starter recoil assembly",489,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",580,0.85
+"HM-206","Compact sprayer seal kit",329,"Estimate from a comparable product category","https://www.toolsvilla.com/accessories-for-sparyer",390,0.85
+"HM-207","Compact water pump impeller",639,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/agriculture-pumps/prtype-spare-parts-accessories?p=8&s=%7B%22completeSellOrderCount%22%3A-1%2C%22productViewCount%22%3A-1%2C%22displayActualPrice%22%3A-1%7D&viewType=list",750,0.85
+"HM-208","Standard carburetor kit",649,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/brush-cutter-carburetor",650,1
+"HM-209","Standard air filter assembly",349,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",350,1
+"HM-210","Standard drive belt set",949,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",950,1
+"HM-211","Standard rotary tiller blade set",3949,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",3950,1
+"HM-212","Standard brush cutter blade",449,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/outdoor-power-equipment/brush-cutter/prtype-brush-cutter-spare-parts",450,1
+"HM-213","Standard chainsaw chain and bar kit",1549,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/chainsaw-spare-parts",1550,1
+"HM-214","Standard ignition coil kit",719,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",720,1
+"HM-215","Standard starter recoil assembly",579,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",580,1
+"HM-216","Standard sprayer seal kit",389,"Estimate from a comparable product category","https://www.toolsvilla.com/accessories-for-sparyer",390,1
+"HM-217","Standard water pump impeller",749,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/agriculture-pumps/prtype-spare-parts-accessories?p=8&s=%7B%22completeSellOrderCount%22%3A-1%2C%22productViewCount%22%3A-1%2C%22displayActualPrice%22%3A-1%7D&viewType=list",750,1
+"HM-218","Heavy-duty carburetor kit",879,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/brush-cutter-carburetor",650,1.35
+"HM-219","Heavy-duty air filter assembly",469,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",350,1.35
+"HM-220","Heavy-duty drive belt set",1279,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",950,1.35
+"HM-221","Heavy-duty rotary tiller blade set",5329,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",3950,1.35
+"HM-222","Heavy-duty brush cutter blade",609,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/outdoor-power-equipment/brush-cutter/prtype-brush-cutter-spare-parts",450,1.35
+"HM-223","Heavy-duty chainsaw chain and bar kit",2089,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/chainsaw-spare-parts",1550,1.35
+"HM-224","Heavy-duty ignition coil kit",969,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",720,1.35
+"HM-225","Heavy-duty starter recoil assembly",779,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",580,1.35
+"HM-226","Heavy-duty sprayer seal kit",529,"Estimate from a comparable product category","https://www.toolsvilla.com/accessories-for-sparyer",390,1.35
+"HM-227","Heavy-duty water pump impeller",1009,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/agriculture-pumps/prtype-spare-parts-accessories?p=8&s=%7B%22completeSellOrderCount%22%3A-1%2C%22productViewCount%22%3A-1%2C%22displayActualPrice%22%3A-1%7D&viewType=list",750,1.35
+"HM-228","Extended-reach carburetor kit",779,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/brush-cutter-carburetor",650,1.2
+"HM-229","Extended-reach air filter assembly",419,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",350,1.2
+"HM-230","Extended-reach drive belt set",1139,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",950,1.2
+"HM-231","Extended-reach rotary tiller blade set",4739,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",3950,1.2
+"HM-232","Extended-reach brush cutter blade",539,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/outdoor-power-equipment/brush-cutter/prtype-brush-cutter-spare-parts",450,1.2
+"HM-233","Extended-reach chainsaw chain and bar kit",1859,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/chainsaw-spare-parts",1550,1.2
+"HM-234","Extended-reach ignition coil kit",859,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",720,1.2
+"HM-235","Extended-reach starter recoil assembly",699,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",580,1.2
+"HM-236","Extended-reach sprayer seal kit",469,"Estimate from a comparable product category","https://www.toolsvilla.com/accessories-for-sparyer",390,1.2
+"HM-237","Extended-reach water pump impeller",899,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/agricultural-equipment/agriculture-pumps/prtype-spare-parts-accessories?p=8&s=%7B%22completeSellOrderCount%22%3A-1%2C%22productViewCount%22%3A-1%2C%22displayActualPrice%22%3A-1%7D&viewType=list",750,1.2
+"HM-238","High-capacity carburetor kit",1009,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/brush-cutter-carburetor",650,1.55
+"HM-239","High-capacity air filter assembly",539,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",350,1.55
+"HM-240","High-capacity drive belt set",1469,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",950,1.55
+"HM-241","High-capacity rotary tiller blade set",6119,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/tiller-spare-parts",3950,1.55
+"HM-242","High-capacity brush cutter blade",699,"Estimate from a comparable product category","https://www.toolsvilla.com/category/farm-garden/outdoor-power-equipment/brush-cutter/prtype-brush-cutter-spare-parts",450,1.55
+"HM-243","High-capacity chainsaw chain and bar kit",2399,"Estimate from a comparable product category","https://www.toolsvilla.com/dp/chainsaw-spare-parts",1550,1.55
+"HM-244","High-capacity ignition coil kit",1119,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",720,1.55
+"HM-245","High-capacity starter recoil assembly",899,"Estimate from a comparable product category","https://www.toolsvilla.com/category/pumps-and-electrical-component/engines/prtype-spare-parts",580,1.55
+"HM-246","High-capacity sprayer seal kit",599,"Estimate from a comparable product category","https://www.toolsvilla.com/accessories-for-sparyer",390,1.55

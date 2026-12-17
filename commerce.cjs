@@ -160,7 +160,7 @@ module.exports = ({ get, set, sql, token, check, live }) => {
       .all()
       .map((r) => JSON.parse(r.v));
   function profile(user, b) {
-    check(user && b.email === user.email, "Sign in first");
+    check(user && b.email === (user.email || "mobile-"+user.id), "Sign in first");
     const key = "customer:" + user.id;
     const state = get(key) || {};
     if (b.update) {
@@ -312,6 +312,7 @@ module.exports = ({ get, set, sql, token, check, live }) => {
         .filter(
           (o) =>
             o.owner &&
+            !o.awaitingStock &&
             o.reserved &&
             !o.refunded &&
             !o.cancelled &&

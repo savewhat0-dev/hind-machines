@@ -83,7 +83,7 @@ function installCustomerSignIn() {
   let channel;
   function show(m, chosen) {
     if (m === "login")
-      channel = chosen || (config.emailOTP && !account ? "email" : "sms");
+      channel = chosen || (config.sms || !config.emailOTP ? "sms" : "email");
     go.hidden = false;
     go.disabled = false;
     mode = m;
@@ -110,7 +110,7 @@ function installCustomerSignIn() {
       m === "otp" ? "Enter OTP" : m === "profile" ? "Your account" : "Sign in";
     info.textContent =
       m === "profile"
-        ? account.email +
+        ? (account.email || "Mobile account") +
           " · " +
           (account.google ? "Google linked" : "Signed in") +
           (account.phone
@@ -122,7 +122,7 @@ function installCustomerSignIn() {
             : config.sms
               ? account
                 ? "Link your mobile number to this account."
-                : "Use a linked number. New here? Start with email or Google."
+                : "Get a six-digit code by SMS."
               : config.client
                 ? "Use your Google account."
                 : "Sign-in is currently unavailable."
@@ -154,7 +154,7 @@ function installCustomerSignIn() {
       action("Edit name", () => show("edit"));
       if (!account.phone && config.sms)
         action("Verify mobile", () => show("login", "sms"));
-      if (!account.google) googleButton();
+      if (!account.google && account.email) googleButton();
       action("Sign out", async () => {
         await api("logout");
         await finish();
@@ -165,6 +165,9 @@ function installCustomerSignIn() {
     }
     if (m === "login" && account)
       find("#member-title").textContent = "Verify mobile";
+    if(m==="login" && !account && !config.sms){
+      mobile.parentElement.hidden=false;mobile.disabled=true;mobile.placeholder="SMS temporarily unavailable";
+    }
     if (!box.open) box.showModal();
   }
   async function send() {
@@ -180,7 +183,7 @@ function installCustomerSignIn() {
           ? "Check your email for a code."
           : account
             ? "Check your mobile for the code."
-            : "If this number is linked, a code is on its way.";
+            : "Check your SMS for the six-digit code.";
       action("Edit contact", () => show("login", channel));
       const resend = action("Resend OTP", () => {
         resend.disabled = true;

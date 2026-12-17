@@ -19,14 +19,11 @@ const E = process.env,
   );
 if (live && !origin.startsWith("https://"))
   throw Error("HTTPS origin required");
-const pins = new Set(
-  (E.SERVICE_PINS || "")
-    .split(",")
-    .map((p) => p.trim())
-    .filter((p) => /^[1-9]\d{5}$/.test(p)),
-);
+const northeast = require("./northeast.json");
+const regional = live || !E.SERVICE_PINS;
+const pins = new Set(regional ? Object.keys(northeast) : E.SERVICE_PINS.split(",").map(p=>p.trim()).filter(p=>/^[1-9]\d{5}$/.test(p)));
 const fee = Number(E.COD_FEE || 0),
-  limit = Number(E.COD_LIMIT || 50000);
+  limit = 50000;
 if (
   !Number.isSafeInteger(fee) ||
   fee < 0 ||
@@ -119,6 +116,7 @@ function quote(d) {
     "Check delivery address",
   );
   check(/^[1-9]\d{5}$/.test(a.pin) && pins.has(a.pin), "PIN not served");
+  check(!regional || northeast[a.pin]?.includes(a.state.trim().toUpperCase()),"State and PIN do not match.");
   const inv = mis.inventory();
   check(
     d.lines.length &&
@@ -133,11 +131,11 @@ function quote(d) {
         i.price > 0 &&
         Number.isInteger(q) &&
         q > 0 &&
-        q <= i.stock,
+        (q <= i.stock || (i.stock===0 && i.backorder && q<=99)),
       "Stock changed. Review your cart.",
     );
     sum += i.price * q;
-    return { id, q, price: i.price, variant: i.variant || "" };
+    return { id, q, backorder: i.stock===0, price: i.price, variant: i.variant || "" };
   });
   const saving = mis.discount(lines, d.coupon, d.id),
     total = sum + (sum >= 5000 ? 0 : 99) + fee - saving;
@@ -205,6 +203,7 @@ const mis = require("./mis.cjs")({
   origin,
   live,
   html,
+  pins,
   commerce,
 });
 let backupTimer;
@@ -350,12 +349,16 @@ module.exports = http
           return send({ ok: true });
         }
         if (path === "/pin")
-          return send({ served: pins.has(b.pin), fee, limit });
+          return send({ served: pins.has(b.pin), states:northeast[b.pin]||[], fee, limit });
+        if(path==="/support"){
+          check(user,"Sign in to send a request.");
+          return send(mis.support(user,b));
+        }
         if (path === "/profile") return send(commerce.profile(user, b));
         if (path === "/session")
           return send({
             user: user && {
-              email: user.email,
+              email: user.email, profileKey:user.email || "mobile-"+user.id,
               name: user.name,
               phone: user.phone,
               google: !!user.sub,
@@ -364,7 +367,7 @@ module.exports = http
             transit: +E.TRANSIT_DAYS || null,
             client: E.GOOGLE_CLIENT_ID,
             emailOTP,
-            ordering: !!canOrder,
+            ordering: !!canOrder, limit,
             fee,
             sms,
           });
@@ -475,7 +478,7 @@ module.exports = http
             q.total !== b.amount ||
             q.lines.some(
               (l, i) =>
-                l.price !== b.prices?.[i] ||
+                l.backorder !== Boolean(b.backorders?.[i]) || l.price !== b.prices?.[i] ||
                 l.variant !== (b.variants?.[i] || ""),
             )
           )

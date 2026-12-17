@@ -17,7 +17,7 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     OWNER_ACCESS_KEY_HASH: crypto.randomBytes(32).toString("hex"),
     PORT: port,
     COD_ENABLED: "true",
-    SERVICE_PINS: "110001",
+    SERVICE_PINS: "",
     ADMIN_USER: "owner",
     ADMIN_PASSWORD: "",
 
@@ -155,9 +155,9 @@ test("provider contracts with local doubles, no external calls", async (t) => {
       street: "Road",
       house: "1",
       city: "Town",
-      state: "State",
+      state: "Assam",
       area: "Area",
-      pin: "110001",
+      pin: "781001",
       district: "Central",
       type: "Home",
       country: "India",
@@ -169,6 +169,14 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   };
 
   const customer = cookie;
+  const ticket=await api("support",{topic:"Parts",message:"Test replacement",reference:"HM-1"});
+  assert.equal(ticket[0].status,"Open");
+  const region=require("./northeast.json");
+  for(const state of new Set(Object.values(region).flat())){
+    const pin=Object.keys(region).find(k=>region[k].includes(state));
+    assert((await api("pin",{pin})).served);
+  }
+  assert.equal((await api("pin",{pin:"110001"})).served,false);
   assert.equal(
     (await fetchLocal(origin + portal + "/data", { headers: { cookie } }))
       .status,
@@ -205,6 +213,9 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     { ...order, address: { ...order.address, pin: "110002" } },
     400,
   );
+  await api("validate",{...order,address:{...order.address,state:"Sikkim"}},400);
+  const expensive=require("./seed.json").find(x=>x.price>50000);
+  await api("validate",{...order,lines:[{id:expensive.id,q:1}]},400);
   assert.equal((await api("pay", { ...order, amount: 1 })).state, "changed");
   for (let i = 0; i < 2; i++)
     assert.equal((await api("pay", order)).state, "cod");
@@ -215,7 +226,13 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   };
   await api("reviews", post, 400);
   await api("pay", { ...order, id: "FAABCDEF" });
-  await api("pay", { ...order, id: "BEABCDEF" }, 400);
+  assert.equal((await api("pay",{...order,id:"BEABCDEF"})).state,"changed");
+  const preorder={...order,id:"BEABCDEF",backorders:[true]};
+  assert.equal((await api("pay",preorder)).state,"cod");
+  cookie=staff;
+  await api("admin/change",{key:crypto.randomUUID(),id:preorder.id,type:"orders",action:"Dispatch",data:{tracking:"QA-BO"}},400);
+  cookie=customer;
+  await api("cancel",{id:preorder.id});
   await api("cancel", { id: "FAABCDEF" });
   await api("cancel", { id: "FAABCDEF" }, 400);
   await api("profile", {
@@ -233,7 +250,10 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   assert.equal((await api("reviews", { item: 1 }))[0].mine, 1);
   await api("reviews", { item: 1, remove: true });
   cookie = staff;
+  await change("Save costs",{goodsCost:4100,logisticsCost:240,otherCost:50});
   await change("Collect COD", { reference: "123" });
+  const report=await (await fetchLocal(origin+portal+"/data",{headers:{cookie:staff}})).json();
+  assert.equal(report.financials.net,4109);
   await change("Settle COD", { reference: "456" });
   await change("Settle COD", { reference: "456" }, 400);
   cookie = customer;
@@ -311,6 +331,7 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   await api("profile", { email: user.email }, 400);
   await api("status", order, 400);
   await api("receipt", { id: order.id }, 400);
+  assert.deepEqual(await api("support",{}),[]);
   const mobile = { phone: user.phone, channel: "sms" };
   await api("send", mobile);
   await api("send", mobile, 400);
@@ -329,6 +350,12 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     assert.equal((await api("session", {})).user.email, mail.email);
     await api("logout", {});
     await api("verify", proof, 400);
+    const fresh={phone:"9876500012",channel:"sms"};
+    await api("send",fresh);
+    await api("verify",{...fresh,code:codes.get("91"+fresh.phone)});
+    const u=(await api("session",{})).user;
+    assert.equal(u.phone,fresh.phone);
+    assert.deepEqual((await api("profile",{email:u.profileKey})).orders,[]);
   } finally {
     Date.now = time;
   }

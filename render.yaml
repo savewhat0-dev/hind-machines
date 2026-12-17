@@ -39,4 +39,4 @@ services:
         sync: false
       # Optional SMS settings are added in the dashboard (see LOGIN-SETUP.md).
       - key: COD_ENABLED
-        value: "false"
+        value: "true"

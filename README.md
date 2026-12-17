@@ -1,6 +1,6 @@
 # Hind Machines | Storefront and MIS release
 
-The UI source is organised under src. Node serves these modules through the established storefront and protected MIS asset routes. Run npm ci, npm run build, npm test and npm start with Node 24. See UI-UPGRADE.md for verification and deployment details.
+The UI source is organised under src. Node serves these modules through the established storefront and protected MIS asset routes. Run npm ci, npm run build, npm test and npm start with Node 24. See STORE-SETUP.md for verification and deployment details.
 
 **Local candidate only. Keep COD_ENABLED=false until launch checks pass.**
 
@@ -30,9 +30,7 @@ Only for initial setup or rotation, run npm.cmd run setup-owner privately. It ge
 Staff use separate server sessions, fixed roles, session revocation, device and activity history. Share single-use invitation links privately within 24 hours. Customer sign-in uses separately configured Google or Verify services.
 
 ## 6. Verification
-- Run `npm ci`, `npm run build`, `npm test` with Node 24 in a clean environment. Six local test groups passed. Coverage included provider doubles and signed test tokens, OTP replay, staff invites, session revocation, pricing and stock checks, duplicate checkout, COD delivery, collection, settlement, cancellation, returns, reviews, stock operations, map lookup and snapshot integrity.
-- Optional `node browser.cjs` requires playwright-core via PLAYWRIGHT_CORE or local installation and Edge or BROWSER_PATH. Use only an isolated machine with no production secrets. Local Edge at 1440 and 390 pixels passed staff sign-in, admin navigation smoke checks, globe hover, typo search, cart, Buy Now, mocked email verification, address changes, refresh, COD and tracking. All test orders used disposable databases. No customer messages or shipments were sent.
-- Local reduced-motion sample, desktop then phone viewport, LCP 528 and 572 ms, CLS 0.001 and 0.035. No live performance guarantee. Physical phones, INP, sustained animation frame rate, load, provider delivery and every role/action combination remain unverified.
+Run npm ci, npm run build and npm test on Node 24. The browser checks need Playwright Core and a Chromium browser. External providers are mocked.
 
 ## 7. External configuration
 Use private environment settings. See .env.example for names. For Google customer sign-in, configure GOOGLE_CLIENT_ID for the storefront origin. For customer email codes, configure GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and GMAIL_SENDER. See GMAIL-RENDER.md. For optional mobile codes set MSG91_AUTH_KEY and MSG91_TEMPLATE_ID. See LOGIN-SETUP.md. Checkout still collects a delivery contact number.
@@ -40,7 +38,7 @@ Use private environment settings. See .env.example for names. For Google custome
 - No online tender for new orders. Only if reconciling historic Razorpay orders configure RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET.
 
 ## 8. Outstanding work
-Validate the 246 catalogue entries, rights to photographs and illustrations, prices, stock, business contacts, service areas, fees, returns and privacy policy. Set SERVICE_PINS to approved comma-separated six-digit PINs. Confirm COD_FEE, COD_LIMIT, shipping thresholds and TRANSIT_DAYS. Keep GST_INVOICES off until seller identity, address, state, GSTIN, HSN and rates are verified. Tax and profit views are operational estimates.
+Validate the 246 catalogue entries, rights to photographs and illustrations, prices, stock, business contacts, service areas, fees, returns and privacy policy. Production checks northeast.json and caps COD at ₹50,000. Confirm COD_FEE, shipping thresholds and TRANSIT_DAYS. Keep GST_INVOICES off until seller identity, address, state, GSTIN, HSN and rates are verified. Tax and profit views are operational estimates.
 
 Partial or outstanding scope includes granular role editing, staff photos and automatic invitation emails, abandoned checkout recovery, rearrangeable dashboard widgets, advanced alerts, accounting reconciliation, automated replacements, cross-device cart synchronisation and deeper returning-visitor analytics. Validate access controls, consent, data retention and location accuracy before public use.
 
