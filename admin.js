@@ -84,11 +84,20 @@ let db,
   pending = false;
 const dialog = el("#editor"),
   sum = (arr, fn) => arr.reduce((v, x) => v + fn(x), 0);
-// The toolbar belongs to the permanent shell, never to replaceable page content.
-const toolbar = el("#tools");
-let loadSequence = 0;
+// Home and Analytics place filters inside #out. Park them outside it
+// before Live View, retries or another screen replaces that subtree.
+function parkToolbar() {
+  let tools = el("#tools");
+  if (!tools) {
+    tools = document.createElement("div");
+    tools.id = "tools";
+    tools.className = "row";
+  }
+  el("#head").after(tools);
+  tools.hidden = true;
+  return tools;
+}
 async function load() {
-  const request = ++loadSequence;
   try {
     const res = await fetch("/admin/data", {
       headers: {
@@ -98,12 +107,10 @@ async function load() {
     });
     if (res.status === 401) return location.replace("/admin/login");
     if (!res.ok) throw Error("Could not load operations.");
-    const snapshot = await res.json();
-    if (request !== loadSequence) return;
-    db = snapshot;
+    db = await res.json();
     el("#actor").textContent = (db.actor || "Staff") + " · " + (db.role || "Staff");
     db.inventory = db.products.flatMap((p) =>
-      Object.entries(p.stockBySite ?? {}).map(([site, stock]) => ({
+      Object.entries(p.stockBySite).map(([site, stock]) => ({
         sku: p.sku,
         site,
         stock,
@@ -112,7 +119,7 @@ async function load() {
     );
     db.hidden = db.products.filter((p) => p.hidden);
     db.orders.forEach((o) => {
-      o.customer = o.address?.name || o.customer || "—";
+      o.customer = o.address.name;
       o.date = date(o.created);
       o.paymentStatus = o.cancelled
         ? "Cancelled"
@@ -132,7 +139,7 @@ async function load() {
       );
       Object.assign(c, {
         orderCount: list.length,
-        city: list[0]?.address?.city,
+        city: list[0]?.address.city,
         lastOrder: list[0]?.date,
         spend: sum(list, (o) => (o.refunded ? 0 : o.total)),
         orders: list.map((o) => o.id),
@@ -159,10 +166,7 @@ async function load() {
     prepareWorkspace();
     navigate();
   } catch (e) {
-    if (request !== loadSequence) return;
-    toolbar.hidden = true;
-    window.stopEarth?.();
-    document.body.classList.remove("earth");
+    parkToolbar();
     el("#out").innerHTML =
       "<article>" +
       esc(e.message) +
@@ -173,7 +177,7 @@ async function load() {
 function navigate() {
   el("main").scrollTop = 0;
   page = location.hash.slice(1) || "overview";
-  if (!el('aside button[data-go="' + CSS.escape(page) + '"]')) page = "overview";
+  if (!el('[data-go="' + CSS.escape(page) + '"]')) page = "overview";
   if (db?.allowedModules && !db.allowedModules.includes(page))
     page = db.allowedModules[0];
   type = [
@@ -238,7 +242,7 @@ const within = (t) => (!start || date(t) >= start) && (!end || date(t) <= end);
 const tile = (title, value, k) =>
   `<button class="tile" data-go="${k}">${title}<strong>${esc(value)}</strong></button>`;
 function render() {
-  toolbar.hidden = page === "live";
+  const tools = parkToolbar();
   document.body.classList.toggle("earth", page === "live");
   if (page === "live") {
     updateHeader();
@@ -247,6 +251,7 @@ function render() {
   }
   window.stopEarth?.();
   updateHeader();
+  tools.hidden = false;
   if (specialPage()) return;
   const analytics = ["overview", "dashboard", "reports"].includes(page);
   const add =
@@ -417,6 +422,7 @@ function render() {
     '<div id="table"></div>';
 
   if (page === "overview") {
+    el("#table").before(el("#tools"));
     el("#head").insertAdjacentHTML(
       "beforeend",
       btn("Create order", 'data-draft="1"', true),
@@ -522,6 +528,7 @@ function render() {
       ];
     }).filter(([day]) => !start || day >= start);
     const peak = Math.max(1, ...series.map((x) => x[1]));
+    el("#table").before(el("#tools"));
     el("#out")
       .querySelector(".tiles")
       .insertAdjacentHTML(
