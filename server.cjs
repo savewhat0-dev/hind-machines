@@ -19,9 +19,6 @@ const E = process.env,
   );
 if (live && !origin.startsWith("https://"))
   throw Error("HTTPS origin required");
-const northeast = require("./northeast.json");
-const regional = live || !E.SERVICE_PINS;
-const pins = new Set(regional ? Object.keys(northeast) : E.SERVICE_PINS.split(",").map(p=>p.trim()).filter(p=>/^[1-9]\d{5}$/.test(p)));
 const fee = Number(E.COD_FEE || 0),
   limit = 50000;
 if (
@@ -31,11 +28,6 @@ if (
   limit < 1
 )
   throw Error("Check COD terms");
-const orderConfig =
-  E.COD_ENABLED === "true" &&
-  pins.size &&
-  (!live || E.DATA_DIR) &&
-  (sms || emailOTP || E.GOOGLE_CLIENT_ID);
 if (E.DATA_DIR) fs.mkdirSync(E.DATA_DIR, { recursive: true });
 const html = fs.readFileSync("index.html", "utf8"),
   db = new DatabaseSync(require("path").join(E.DATA_DIR || ".", "store.db"));
@@ -123,8 +115,7 @@ function quote(d) {
       ),
     "Check delivery address",
   );
-  check(/^[1-9]\d{5}$/.test(a.pin) && pins.has(a.pin), "PIN not served");
-  check(!regional || northeast[a.pin]?.includes(a.state.trim().toUpperCase()),"State and PIN do not match.");
+  delivery.validate(a.pin, a.state);
   const inv = mis.inventory();
   check(
     d.lines.length &&
@@ -204,7 +195,9 @@ const commerce = require("./commerce.cjs")({
   check,
   live,
 });
-const canOrder = !!orderConfig;
+const delivery = require("./delivery.cjs")({
+  get, set, check, live, loginReady: Boolean(sms || emailOTP || E.GOOGLE_CLIENT_ID?.trim())
+});
 const mis = require("./mis.cjs")({
   db,
   sql,
@@ -215,7 +208,7 @@ const mis = require("./mis.cjs")({
   origin,
   live,
   html,
-  pins,
+  delivery,
   commerce,
 });
 let backupTimer;
@@ -372,7 +365,7 @@ module.exports = http
           return send({ ok: true });
         }
         if (path === "/pin")
-          return send({ served: pins.has(b.pin), states:northeast[b.pin]||[], fee, limit });
+          return send({ ...delivery.lookup(b.pin), ordering: delivery.status().ordering, fee, limit });
         if(path==="/support"){
           check(user,"Sign in to send a request.");
           return send(mis.support(user,b));
@@ -390,7 +383,7 @@ module.exports = http
             transit: +E.TRANSIT_DAYS || null,
             client: E.GOOGLE_CLIENT_ID,
             emailOTP,
-            ordering: !!canOrder, limit,
+            ordering: delivery.status().ordering, limit,
             fee,
             sms,
           });
@@ -445,7 +438,7 @@ module.exports = http
         }
         if (path === "/validate") {
           check(user, "Sign in to continue.");
-          check(canOrder, "Ordering is currently unavailable.");
+          check(delivery.status().ordering, "Ordering is currently unavailable.");
           return send(quote({ ...b, id: undefined }));
         }
         check(user, "Sign in to continue.");
@@ -479,7 +472,7 @@ module.exports = http
         }
         check(path === "/pay" && !locks.has(id), "Already processing");
         check(
-          canOrder && b.method === "cod",
+          b.method === "cod",
           "Only cash on delivery is available.",
         );
         locks.add(id);
@@ -496,6 +489,7 @@ module.exports = http
             return send(await status(o));
           }
           check(!o, "Use a new checkout.");
+          check(delivery.status().ordering, "Cash on delivery is paused. Please try again later.");
           const q = quote(b);
           if (
             q.total !== b.amount ||

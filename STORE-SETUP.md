@@ -29,3 +29,9 @@ After deployment submit /sitemap.xml on the final storefront domain. Before laun
 ## New customer COD orders
 
 Open Sales → All orders → Pending. Open the order and choose Accept order to release it for fulfilment. For Deny order, enter a customer-facing reason and confirm. The customer can view the decision in My Hub. Denial releases reserved stock and removes backorder demand. Only the owner, Administrator, Store Manager and Order Manager can decide. Orders placed before this update follow the earlier workflow.
+
+## Delivery coverage and checkout
+
+Sign in as owner and open Logistics → Serviceable PIN codes, also linked from Shipments. The panel lists any settings blocking checkout. Check the existing Render service environment, especially COD_ENABLED=true and DATA_DIR matching the actual persistent disk mount. Preserve the existing database when configuring storage. Set up one working sign-in provider. An explicit COD_ENABLED=false locks checkout until changed in Render. If the variable is absent, the owner can enable COD in the panel. A saved owner pause remains in effect until the owner enables COD again.
+
+Search or filter by state. Add or edit a six-digit PIN, select one or more of the eight Northeast states and save. Removing the last PIN pauses checkout. Changes are stored in the database and apply to new address checks and order submissions. Confirm coverage with the courier before adding new PINs.

@@ -169,6 +169,7 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   };
 
   const customer = cookie;
+  await api("admin/delivery-settings", {action:"toggle", enabled:false, version:0}, 401);
   const ticket=await api("support",{topic:"Parts",message:"Test replacement",reference:"HM-1"});
   assert.equal(ticket[0].status,"Open");
   const region=require("./northeast.json");
@@ -205,6 +206,19 @@ test("provider contracts with local doubles, no external calls", async (t) => {
     type: "inventory",
     data: { sku: "HM-1", site: "Main", delta: 2, reason: "QA" },
   });
+  const editDelivery = (change, expected = 200) => api("admin/delivery-settings", change, expected);
+  const disabled = await editDelivery({action:"toggle", enabled:false, version:0});
+  assert.equal(disabled.ordering, false);
+  assert.equal((await api("session", {})).ordering, false);
+  await editDelivery({action:"toggle", enabled:true, version:1});
+  await editDelivery({action:"remove", original:"781001", version:2});
+  assert.equal((await api("pin",{pin:"781001"})).served, false);
+  await editDelivery({action:"save", pin:"781001", states:["ASSAM"], version:2}, 400);
+  await editDelivery({action:"save", pin:"781001", states:["DELHI"], version:3}, 400);
+  await editDelivery({action:"save", pin:"781001", states:["ASSAM"], version:3});
+  await editDelivery({action:"save", original:"781001", pin:"781001", states:["ASSAM","MEGHALAYA"], version:4});
+  assert.deepEqual((await api("pin",{pin:"781001"})).states, ["ASSAM","MEGHALAYA"]);
+  await editDelivery({action:"save", original:"781001", pin:"781001", states:["ASSAM"], version:5});
   cookie = customer;
   await api("pay", order, 400);
   order.method = "cod";

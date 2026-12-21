@@ -140,6 +140,13 @@ const server = require("./server.cjs");
           ]),
         );
         if(width===1440 && ["orders","drafts","cod"].includes(name))await page.locator(".orderBlank").waitFor();
+        if (name === "pins") {
+          await page.fill(".pinManager input[type=search]", "781001");
+          await page.locator(".pinLine").getByText("Edit").click();
+          await page.locator(".pinManager form button.primary").click();
+          await page.getByText("Changes saved.", {exact:true}).waitFor();
+          console.log("PASS delivery editor", width);
+        }
         if(name==="profit")await page.locator(".costBars").waitFor();
         if (name === "products") {
           await page

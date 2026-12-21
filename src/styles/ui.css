@@ -813,3 +813,15 @@ body:has(#actor) #mis-navigation :focus-visible {
 #editor .reviewSummary { padding:16px; margin-bottom:12px; background:#f5f6f8; border-radius:14px; overflow-wrap:anywhere; }
 #editor .reviewSummary strong { font-size:18px; }
 #editor .reviewSummary p { margin:8px 0; }
+
+.pinManager .row {display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pinManager .checkoutState {font-size:18px;margin-right:auto}
+.pinManager .requirements {color:#a61c2b}
+.pinManager form {padding:16px;margin-top:16px;background:#f6f7f9;border-radius:14px}
+.pinManager fieldset {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;border:0;padding:12px 0;margin:12px 0}
+.pinManager fieldset label {display:flex;align-items:center;gap:8px;font-size:13px}
+.pinManager input[type=checkbox] {width:18px;height:18px;min-height:0;accent-color:#bd1224}
+.pinManager .pinLine {display:grid;grid-template-columns:80px 1fr auto auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #e3e5eb}
+.pinLine button:last-child {color:#b51226}
+.pinRows {margin:12px 0 18px}
+@media(max-width:620px){.pinManager .pinLine {grid-template-columns:1fr auto auto}.pinLine span{grid-row:2;grid-column:1/-1;font-size:12px}.pinManager input[type=search]{width:100%}}

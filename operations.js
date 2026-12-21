@@ -226,11 +226,7 @@ function specialPage() {
           }
         },
       );
-  if (page === "pins")
-    row(
-      db.pins.length + " delivery PIN codes",
-      db.pins.join(" · ") || "No delivery areas configured",
-    );
+  if (page === "pins") deliveryEditor(root);
   if (db.maintenance && ["integrations", "notifications"].includes(page)) {
     const {lastBackup, backupFailed, queued, failed} = db.maintenance;
     if (page === "integrations" || backupFailed)
@@ -435,4 +431,129 @@ function showFulfilmentChart(orders) {
     chart.append(caption);
   }
   el("#out .tiles").after(chart);
+}
+
+function deliveryEditor(root) {
+  if (!db.owner || !db.delivery) {
+    root.textContent = "Owner access required.";
+    return;
+  }
+  let settings = db.delivery;
+  let offset = 0;
+  let saving = false;
+  const pageSize = 15;
+  const panel = document.createElement("article");
+  panel.className = "pinManager";
+  root.append(panel);
+  panel.innerHTML = `
+    <div class="row"><strong class="checkoutState"></strong><button class="codToggle"></button></div>
+    <p class="requirements"></p>
+    <div class="row"><input type="search" inputmode="numeric" aria-label="Search PIN codes" placeholder="Search PIN codes">
+    <select aria-label="Filter by state"><option value="">All states</option></select>
+    <button class="primary addPin">Add PIN code</button></div>
+    <form hidden>
+      <label>PIN code <input name="pin" required inputmode="numeric" maxlength="6" pattern="[1-9][0-9]{5}"></label>
+      <fieldset><legend>Delivery states</legend></fieldset>
+      <div class="row"><button class="primary">Save PIN code</button><button type="button" class="cancelPin">Cancel</button></div>
+    </form>
+    <p role="status"></p><div class="pinRows"></div>
+    <div class="row"><button class="prevPin">Previous</button><span></span><button class="nextPin">Next</button></div>`;
+  const get = selector => panel.querySelector(selector);
+  const form = get("form");
+  const search = get("input[type=search]");
+  const filter = get("select");
+  const toggle = get(".codToggle");
+  const note = get("[role=status]");
+  for (const state of settings.states) {
+    filter.add(new Option(state, state));
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.name = "states";
+    box.value = state;
+    label.append(box, state);
+    get("fieldset").append(label);
+  }
+  function open(pin = "") {
+    form.hidden = false;
+    form.dataset.original = pin;
+    form.elements.pin.value = pin;
+    for (const box of form.querySelectorAll("input[type=checkbox]"))
+      box.checked = pin ? settings.areas[pin].includes(box.value) : box.value === filter.value;
+    note.textContent = "";
+    form.elements.pin.focus();
+    form.scrollIntoView({block:"nearest"});
+  }
+  async function save(change) {
+    if (saving) return;
+    saving = true;
+    panel.inert = true;
+    note.textContent = "Saving…";
+    try {
+      const response = await fetch("/admin/delivery-settings", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({...change, version: settings.version})
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error || "Could not save. Refresh and try again.");
+      settings = db.delivery = result;
+      db.integrations["COD checkout"] = settings.ordering;
+      form.hidden = true;
+      if (change.action === "save") {
+        search.value = change.pin;
+        filter.value = "";
+        offset = 0;
+      }
+      note.textContent = change.action === "remove" ? "PIN removed." : "Changes saved.";
+    } catch (error) {
+      note.textContent = error.message;
+    } finally {
+      panel.inert = false;
+      saving = false;
+      draw();
+    }
+  }
+  function draw() {
+    const codes = Object.keys(settings.areas).sort();
+    const matches = codes.filter(pin => pin.includes(search.value.trim()) &&
+      (!filter.value || settings.areas[pin].includes(filter.value)));
+    offset = Math.min(offset, Math.max(0, Math.floor((matches.length - 1) / pageSize) * pageSize));
+    get(".checkoutState").textContent = (settings.ordering ? "COD active" : "Checkout paused") + " · " + codes.length + " PIN codes";
+    get(".requirements").textContent = settings.issues.join(" ");
+    toggle.textContent = settings.enabled ? "Pause COD" : "Enable COD";
+    toggle.disabled = !settings.enabled && settings.issues.length > 0;
+    const rows = get(".pinRows");
+    rows.replaceChildren();
+    if (!matches.length) rows.textContent = "No matching PIN codes.";
+    for (const pin of matches.slice(offset, offset + pageSize)) {
+      const row = document.createElement("div");
+      row.className = "pinLine";
+      row.innerHTML = "<strong></strong><span></span><button>Edit</button><button>Remove</button>";
+      row.firstChild.textContent = pin;
+      row.children[1].textContent = settings.areas[pin].join(", ");
+      row.children[2].onclick = () => open(pin);
+      row.lastChild.onclick = () => {
+        if (confirm("Remove " + pin + " from delivery coverage?")) save({action:"remove", original:pin});
+      };
+      rows.append(row);
+    }
+    get(".prevPin").disabled = !offset;
+    get(".nextPin").disabled = offset + pageSize >= matches.length;
+    get(".prevPin").nextElementSibling.textContent = matches.length ?
+      (offset + 1) + "–" + Math.min(matches.length, offset + pageSize) + " of " + matches.length : "0 results";
+  }
+  toggle.onclick = () => {
+    if (confirm(toggle.textContent + " for the storefront?")) save({action:"toggle", enabled:!settings.enabled});
+  };
+  get(".addPin").onclick = () => open();
+  get(".cancelPin").onclick = () => { form.hidden = true; note.textContent = ""; };
+  form.onsubmit = event => {
+    event.preventDefault();
+    save({ action:"save", original:form.dataset.original, pin:form.elements.pin.value,
+      states:new FormData(form).getAll("states") });
+  };
+  search.oninput = filter.onchange = () => { offset = 0; draw(); };
+  get(".prevPin").onclick = () => { offset -= pageSize; draw(); };
+  get(".nextPin").onclick = () => { offset += pageSize; draw(); };
+  draw();
 }

@@ -282,6 +282,7 @@ function render() {
   refresh.title = "Refresh";
   refresh.setAttribute("aria-label", "Refresh");
   refresh.innerHTML = svg("M20 11a8 8 0 1 0-2 6M20 4v7h-7");
+  if (page === "shipments" && db.owner) el("#head").insertAdjacentHTML("beforeend", go("pins"));
   if (page === "overview")
     el("#head h1").insertAdjacentHTML(
       "afterend",

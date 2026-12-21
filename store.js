@@ -1335,7 +1335,7 @@ installCustomerSignIn();
 find("#coverage").onsubmit=async e=>{
  e.preventDefault();const form=e.currentTarget, note=form.querySelector("p"), button=form.querySelector("button");
  button.disabled=true;
- try{const r=await api("pin",{pin:form.querySelector("input").value});note.textContent=r.served?"Covered · "+r.states.join(" / ")+" · COD up to "+money.format(r.limit):"Outside our Northeast delivery network."}catch(err){note.textContent=err.message}finally{button.disabled=false}
+ try{const r=await api("pin",{pin:form.querySelector("input").value});note.textContent=r.served?"Covered · "+r.states.join(" / ")+(r.ordering?" · COD up to "+money.format(r.limit):" · COD paused"):"Outside our Northeast delivery network."}catch(err){note.textContent=err.message}finally{button.disabled=false}
 };
 
 async function payServer(d, rows, total) {
@@ -1675,7 +1675,7 @@ document.querySelectorAll('a[href*="wa.me/"]').forEach((link) => {
       .then(
         (r) =>
           (note.textContent = r.served
-            ? ((p.price+(p.price<5000?99:0)+r.fee)>r.limit?"Delivery available · Above COD limit":"Delivery available · COD eligible for one unit")
+            ? !r.ordering ? "Delivery available · COD paused" : ((p.price+(p.price<5000?99:0)+r.fee)>r.limit?"Delivery available · Above COD limit":"Delivery available · COD eligible for one unit")
             : "Outside delivery area"),
       )
       .catch((e) => (note.textContent = e.message));
@@ -2022,10 +2022,6 @@ function addSelection(p, q) {
   addTimer = setTimeout(() => (added.hidden = true), 4500);
 }
 function startCheckout(items, origin) {
-  if (config && !config.ordering) {
-    announce("Checkout is offline. Contact support for ordering help.");
-    return;
-  }
   if (!items.length || !items.every((i) => validLine(i.product, i.quantity))) {
     announce("Check your selection and available quantity.");
     return;
@@ -2230,6 +2226,11 @@ function startCheckout(items, origin) {
       .forEach((b) => (b.onclick = () => go(+b.dataset.stepno)));
     find("#mode-note").textContent = "Hind Machines";
     const area = find("#flow-body");
+    if (!d.done && config.ordering === false) {
+      area.innerHTML = '<section class="box"><h1>Cash on delivery is paused</h1><p>Your selection is saved. Check again or contact the store.</p><button class="go">Check again</button> <a class="more" href="/?page=help#enquire">Contact support</a></section>';
+      area.querySelector("button").onclick = () => location.reload();
+      return;
+    }
     if (!user) {
       area.innerHTML =
         '<section class="box"><h1>Sign in to continue</h1><button class="go">Sign in</button></section>';
@@ -2660,5 +2661,8 @@ function startCheckout(items, origin) {
     }
     render();
   });
-  authReady.then(render);
+  authReady.then(render).catch(() => {
+    root.innerHTML = '<section class="box"><h1>Could not load checkout</h1><button class="go">Retry</button></section>';
+    root.querySelector("button").onclick = () => location.reload();
+  });
 })();

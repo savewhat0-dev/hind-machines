@@ -13,7 +13,7 @@ module.exports = ({
   origin,
   live,
   html,
-  pins,
+  delivery,
   commerce,
 }) => {
   db.exec(fs.readFileSync("migration.sql", "utf8"));
@@ -949,6 +949,18 @@ module.exports = ({
         commerce.logout(req, res, b.all === true);
         return send({ ok: true });
       }
+      if (path === "/admin/delivery-settings") {
+        check(owner, "Only the owner can edit delivery settings.");
+        const request = await body();
+        check(commerce.current(req) === actor && commerce.role(actor) === "Owner");
+        delivery.change(request, saveSettings => tx(() => {
+          saveSettings();
+          audit(actor, "Delivery " + request.action, request.original || request.pin || "COD",
+            request.action === "toggle" ? (request.enabled ? "Enabled" : "Paused") :
+            request.action === "save" ? request.pin + " · " + request.states.join(", ") : "Removed");
+        }));
+        return send(delivery.details());
+      }
       if (path === "/admin/retry-notifications") {
         check(owner);
         await body();
@@ -1194,7 +1206,7 @@ module.exports = ({
           uploads: [...uploads].reverse(),
           originals: aliases,
           timezone: env.REPORT_TIMEZONE || "Asia/Kolkata",
-          pins: owner?[...pins]:[],
+          delivery: owner ? delivery.details() : null,
           maintenance: owner ? {
             lastBackup: get("backup:last"),
             backupFailed: get("backup:failed"),
@@ -1207,7 +1219,7 @@ module.exports = ({
                 "Email codes": require("./email-codes.cjs").configured,
                 Notifications: !!(env.NOTIFY_URL && env.NOTIFY_TOKEN),
                 Shipping: !!(env.SHIPPING_URL && env.SHIPPING_TOKEN),
-                "COD switch": env.COD_ENABLED === "true",
+                "COD checkout": delivery.status().ordering,
               }
             : {},
           active: canSee("live")
