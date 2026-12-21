@@ -45,6 +45,8 @@ module.exports = (sql) => {
           action,
           amount: o.total,
           status: o.fulfilment,
+          review: o.review,
+          denialReason: o.denialReason,
         }),
       );
   };

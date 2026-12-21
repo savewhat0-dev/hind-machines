@@ -233,7 +233,21 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   await api("admin/change",{key:crypto.randomUUID(),id:preorder.id,type:"orders",action:"Dispatch",data:{tracking:"QA-BO"}},400);
   cookie=customer;
   await api("cancel",{id:preorder.id});
-  await api("cancel", { id: "FAABCDEF" });
+  const denial = {
+    key: crypto.randomUUID(), id: "FAABCDEF", type: "orders", action: "Deny",
+    data: { denialReason: "Supplier discontinued this item" }
+  };
+  cookie = staff;
+  await api("admin/change", { ...denial, data: {} }, 400);
+  await api("admin/change", denial);
+  await api("admin/change", denial);
+  await api("admin/change", { ...denial, key: crypto.randomUUID() }, 400);
+  const afterDenial = await (await fetchLocal(origin + portal + "/data", {headers:{cookie:staff}})).json();
+  assert.equal(afterDenial.products.find(product => product.sku === "HM-1").stockBySite.Main, 1);
+  cookie = customer;
+  const rejected = await api("status", {id: denial.id});
+  assert.equal(rejected.review, "Denied");
+  assert.equal(rejected.denialReason, denial.data.denialReason);
   await api("cancel", { id: "FAABCDEF" }, 400);
   await api("profile", {
     email: user.email,
@@ -242,6 +256,9 @@ test("provider contracts with local doubles, no external calls", async (t) => {
   assert.equal((await api("profile", { email: user.email })).cart[1], 1);
   cookie = staff;
   await change("Collect COD", { reference: "123" }, 400);
+  await change("Dispatch", { tracking: "QA-123" }, 400);
+  await change("Accept", {});
+  await change("Deny", { denialReason: "Already approved" }, 400);
   await change("Dispatch", { tracking: "QA-123" });
   await change("Deliver");
   cookie = customer;

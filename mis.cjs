@@ -364,7 +364,7 @@ module.exports = ({
         check(!get("order:" + o.id), "Already ordered. Check My Hub.");
       writeOrder(s, o, "Checkout");
       if (o.method === "cod") {
-        notify(o, "Confirmed");
+        notify(o, o.review === "Pending" ? "Received" : "Confirmed");
         if (visitor)
           sql("update visitor_context set ordered=? where sid=?").run(
             Date.now(),
@@ -414,7 +414,31 @@ module.exports = ({
     if (type === "orders") {
       const o = get("order:" + id);
       check(o?.reserved && !o.cancelled, "Order unavailable");
-      if(action==="Save costs"){
+      if (o.review === "Pending") {
+        check(["Accept", "Deny", "Cancel", "Save costs"].includes(action), "Accept the order before dispatch.");
+      }
+      if (action === "Accept" || action === "Deny") {
+        check(o.method === "cod" && o.state === "cod" && o.review === "Pending" &&
+          o.fulfilment === "Unfulfilled" && !o.tracking && !o.automated && !o.refunded,
+          "This order is no longer pending review.");
+        o.reviewedAt = Date.now();
+        o.reviewedBy = actor;
+        if (action === "Accept") {
+          o.review = "Accepted";
+        } else {
+          const reason = typeof a.denialReason === "string" ? a.denialReason.trim() : "";
+          check(reason.length >= 3 && reason.length <= 250 && !/[<>]/.test(reason),
+            "Enter a customer-facing reason of 3 to 250 characters.");
+          o.review = "Denied";
+          o.denialReason = reason;
+          o.fulfilment = "Denied";
+          o.cancelled = true;
+          o.awaitingStock = false;
+          for (const line of o.lines) {
+            if (!line.backorder) move(s, line.sku, "Main", line.q, actor, id);
+          }
+        }
+      } else if(action==="Save costs"){
         for(const k of ["goodsCost","logisticsCost","otherCost"])o[k]=a[k]===""||a[k]==null?null:int(a[k],0);
       }else if (
         [
@@ -494,6 +518,8 @@ module.exports = ({
         );
         o.cancelled = true;
         o.fulfilment = "Cancelled";
+        o.awaitingStock = false;
+        if (o.review === "Pending") o.review = "Cancelled";
         for (const l of o.lines) if(!l.backorder)move(s, l.sku, "Main", l.q, actor, id);
       } else if (action === "Refund") {
         check(
@@ -1196,7 +1222,7 @@ module.exports = ({
           orders: (!owner && (canSee("orders") || role === "Analyst")
             ? orderRows.map(
                 ({
-                  goodsCost, logisticsCost, otherCost, awaitingStock, collectedAt, settledAt,
+                  goodsCost, logisticsCost, otherCost, awaitingStock, collectedAt, settledAt, review, denialReason,
                   created,
                   total,
                   state,
@@ -1218,7 +1244,7 @@ module.exports = ({
                   fulfilment,
                   lines,
                   id,
-                  awaitingStock, collectedAt, settledAt,
+                  awaitingStock, collectedAt, settledAt, review, denialReason,
                   ...(role === "Finance Manager" ? { goodsCost, logisticsCost, otherCost } : {}),
                   address: {},
                 }),
@@ -1280,6 +1306,9 @@ module.exports = ({
           canWrite(b.type === "bulk" ? b.target : b.type),
           "Permission denied",
         );
+        if (["Accept", "Deny"].includes(b.action))
+          check(b.type === "orders" && (owner || ["Administrator", "Store Manager", "Order Manager"].includes(role)),
+            "Order approval permission required.");
         if (role === "Customer Support") check(b.type === "support");
         if (role === "Delivery Manager")
           check(

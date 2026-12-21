@@ -389,7 +389,8 @@ function reportSummary(records) {
     [report === "Products" ? "Units" : "Orders", sum(records, row => row.units)],
     [report === "Discounts" ? "Savings" : "Order value", money(sum(records, row => row.value))]
   ] : [
-    ["Open for dispatch", active.filter(row => row.fulfilment === "Unfulfilled").length],
+    ["Awaiting review", active.filter(row => row.review === "Pending").length],
+    ["Ready for dispatch", active.filter(row => row.review !== "Pending" && !row.awaitingStock && row.fulfilment === "Unfulfilled").length],
     ["Awaiting stock", active.filter(row => row.awaitingStock).length],
     ["Collected", money(sum(active, row => row.state === "paid" ? row.total : 0))],
     ["COD due", money(sum(active, row => row.state === "cod" ? row.total : 0))]
@@ -416,7 +417,7 @@ function showFulfilmentChart(orders) {
   chart.append(track);
   const groups = new Map();
   for (const order of orders) {
-    const stage = order.awaitingStock ? "Awaiting stock" : order.fulfilment || "Processing";
+    const stage = order.review === "Pending" ? "Awaiting review" : order.awaitingStock ? "Awaiting stock" : order.fulfilment || "Processing";
     groups.set(stage, (groups.get(stage) || 0) + 1);
   }
   if (!orders.length) chart.append("No orders in this period");

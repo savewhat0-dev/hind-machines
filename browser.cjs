@@ -289,10 +289,26 @@ const server = require("./server.cjs");
       await pay.waitForSelector(".success-icon");
       await pay.click("#forward");
       await pay.waitForSelector(".routeArt");
+      const reference = new URL(pay.url()).searchParams.get("checkout");
+      await page.goto(base + portal + "#orders");
+      await page.reload();
+      const orderRow = page.locator("#table tbody tr").filter({hasText:reference});
+      await orderRow.locator("[data-open]").click();
+      if (width === 390) {
+        await page.fill("[name=denialReason]", "Supplier discontinued this item");
+        page.once("dialog", dialog => dialog.accept());
+        await page.click('[data-action="Deny"]');
+        await orderRow.getByText("Denied").first().waitFor();
+      } else {
+        await page.click('[data-action="Accept"]');
+        await orderRow.getByText("Accepted").waitFor();
+      }
+      await pay.reload();
+      await pay.locator(width === 390 ? ".orderDecision" : ".routeArt").waitFor();
       console.log("PASS COD", width);
       await pay.goto(base + "/?page=hub");
       await pay.locator("#accountOrders .accountOrder").first().click();
-      await pay.waitForSelector(".orderPanel .routeArt");
+      await pay.waitForSelector(width === 390 ? ".orderPanel .orderDecision" : ".orderPanel .routeArt");
       await pay.goto(base+"/?page=help");
       await pay.fill("#coverage input","781001");
       await pay.click("#coverage button");

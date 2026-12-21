@@ -801,3 +801,15 @@ body:has(#actor) #mis-navigation :focus-visible {
   .fulfilmentTrack span { animation: growStage .35s ease-out; transform-origin: left; }
   @keyframes growStage { from { transform: scaleX(0); } }
 }
+
+.reviewState { display:inline-block; padding:4px 10px; border-radius:18px; font-size:13px; font-weight:600; }
+.reviewState[data-review="Pending"] { background:#fff3d4; color:#805000; }
+.reviewState[data-review="Accepted"] { background:#e2f6ed; color:#116241; }
+.reviewState[data-review="Denied"], #actions [data-action="Deny"] { background:#fff1f2; border-color:#edb4bb; color:#a10b21; }
+#actions [data-action="Accept"] { background:#126746; color:white; }
+#editor textarea[name="denialReason"] { min-height:84px; resize:vertical; }
+.orderDecision { padding:16px; border-radius:14px; background:#fff1f2; color:#8d1123; overflow-wrap:anywhere; }
+
+#editor .reviewSummary { padding:16px; margin-bottom:12px; background:#f5f6f8; border-radius:14px; overflow-wrap:anywhere; }
+#editor .reviewSummary strong { font-size:18px; }
+#editor .reviewSummary p { margin:8px 0; }

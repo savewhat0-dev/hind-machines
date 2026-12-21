@@ -40,6 +40,7 @@ const names = {
   delta: "Adjustment",
   site: "Location",
   ref: "Reference",
+  reviewStatus: "Review",
   paymentStatus: "Payment status",
   committed: "Backordered",
   shortage: "Shortfall",
@@ -121,6 +122,7 @@ async function load() {
     db.orders.forEach((o) => {
       o.customer = o.address?.name || o.customer || "—";
       o.date = date(o.created);
+      o.reviewStatus = o.cancelled && o.review !== "Denied" ? "Cancelled" : o.review || "Existing";
       o.paymentStatus = o.cancelled
         ? "Cancelled"
         : o.refunded
@@ -222,7 +224,7 @@ const cols = {
   support: "name reference status",
   staff: "name role department email access inviteExpires",
   variants: "sku name variant price",
-  orders: "id date customer paymentStatus fulfilment total",
+  orders: "id date customer reviewStatus paymentStatus fulfilment total",
   drafts: "name sku quantity order",
   products: "name sku brand category price hidden",
   hidden: "name sku category",
@@ -549,6 +551,27 @@ function render() {
       );
   }
   enhanceWorkspace(list, total, all);
+  let reviewFilter = "";
+  if (page === "orders") {
+    const tabs = document.createElement("div");
+    tabs.className = "priceTabs";
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", "Order review");
+    for (const status of ["", "Pending", "Accepted", "Denied"]) {
+      const tab = document.createElement("button");
+      const count = rows.filter(order => !status || order.reviewStatus === status).length;
+      tab.textContent = (status || "All") + " · " + count;
+      tab.setAttribute("aria-pressed", String(!status));
+      tab.onclick = () => {
+        reviewFilter = status;
+        offset = 0;
+        for (const other of tabs.children) other.setAttribute("aria-pressed", String(other === tab));
+        draw();
+      };
+      tabs.append(tab);
+    }
+    el("#tools").prepend(tabs);
+  }
   let pricing = "all";
   if (page === "products") {
     const priced=rows.filter(r=>r.price>0).length;
@@ -568,6 +591,7 @@ function render() {
   function filtered() {
     return rows.filter(
       (r) =>
+        (!reviewFilter || r.reviewStatus === reviewFilter) &&
         (pricing==="all" || (pricing==="priced" ? r.price>0 : !r.price)) && (!filter || r[filters] === filter) &&
         JSON.stringify(r).toLowerCase().includes(search.toLowerCase()),
     );
@@ -616,7 +640,7 @@ function render() {
         'data-open="' + rows.indexOf(r) + '"',
       );
     const empty =
-      search || filter || pricing!=="all"
+      search || filter || reviewFilter || pricing!=="all"
         ? "No matching records. " + btn("Clear filters", 'id="clear"')
         : ["orders","drafts","cod"].includes(page)?orderBlank(page,add): `<svg width="92" height="72" viewBox="0 0 90 72" fill="none" stroke="#969ba3" stroke-width="2"><path d="${page === "reports" ? "M14 57H78M24 50V31M44 50V12M64 50V23" : type === "products" ? "M12 22L45 8L78 22V51L45 65L12 51ZM12 22L45 36L78 22M45 36V65" : "M24 9H66V63L56 56L45 63L34 56L24 63ZM34 22H56M34 32H50"}"/><circle cx="68" cy="49" r="7" fill="#c40718" stroke="white"/></svg><h2>${emptyCopy(page)[0]}</h2><p>${emptyCopy(page)[1]}</p>${add ? btn(createText(page), 'id="new"') : go(["orders", "overview", "dashboard"].includes(page) ? "drafts" : "products")}`;
     el("#table").innerHTML = !records.length
@@ -908,64 +932,71 @@ function openRow(r, override) {
         field("reason");
       commands.push("Adjust");
     } else if (t === "orders" && r.reserved && !r.cancelled) {
-      if (r.method === "manual" && r.state === "unpaid")
-        commands.push("Collect");
-      input = field("tracking", r.tracking);
-      if (!r.refunded) {
-        if (["paid", "cod"].includes(r.state))
+      if (r.review === "Pending") {
+        if (db.owner || ["Administrator","Store Manager","Order Manager"].includes(db.role)) {
+          commands.push("Accept", "Deny");
+          input = '<label>Reason for denial · visible to the customer<textarea name="denialReason" maxlength="250" placeholder="Required only when denying this order"></textarea></label>';
+        }
+      } else {
+        if (r.method === "manual" && r.state === "unpaid")
+          commands.push("Collect");
+        input = field("tracking", r.tracking);
+        if (!r.refunded) {
+          if (["paid", "cod"].includes(r.state))
+            commands.push(
+              ...(r.fulfilment === "Unfulfilled"
+                ? ["Dispatch"]
+                : r.fulfilment === "Dispatched"
+                  ? ["Tracking", "Deliver"]
+                  : []),
+            );
+          if (r.state === "paid" && (!r.reverse || r.receivedAt))
+            commands.push("Refund");
+        }
+        if (r.fulfilment === "Unfulfilled" && (!r.rid || r.refunded) && (r.state !== "paid" || r.refunded)) commands.push("Cancel");
+        if (
+          !r.refunded &&
+          r.method === "cod" &&
+          !r.reverse &&
+          ["Dispatched", "Delivered"].includes(r.fulfilment)
+        ) {
+          input += field("reason");
+          if (r.fulfilment === "Dispatched") {
+            commands.push(r.exception ? "Resolve" : "Exception");
+            if (r.state === "cod") commands.push("RTO");
+          } else if (r.state === "paid") commands.push("Return", "Exchange");
+        }
+        if (r.reverse && !r.receivedAt)
           commands.push(
-            ...(r.fulfilment === "Unfulfilled"
-              ? ["Dispatch"]
-              : r.fulfilment === "Dispatched"
-                ? ["Tracking", "Deliver"]
-                : []),
+            r.reverse === "RTO"
+              ? "Receive RTO"
+              : "Receive " + r.reverse.toLowerCase(),
           );
-        if (r.state === "paid" && (!r.reverse || r.receivedAt))
-          commands.push("Refund");
-      }
-      if (r.fulfilment === "Unfulfilled" && (!r.rid || r.refunded) && (r.state !== "paid" || r.refunded)) commands.push("Cancel");
-      if (
-        !r.refunded &&
-        r.method === "cod" &&
-        !r.reverse &&
-        ["Dispatched", "Delivered"].includes(r.fulfilment)
-      ) {
-        input += field("reason");
-        if (r.fulfilment === "Dispatched") {
-          commands.push(r.exception ? "Resolve" : "Exception");
-          if (r.state === "cod") commands.push("RTO");
-        } else if (r.state === "paid") commands.push("Return", "Exchange");
-      }
-      if (r.reverse && !r.receivedAt)
-        commands.push(
-          r.reverse === "RTO"
-            ? "Receive RTO"
-            : "Receive " + r.reverse.toLowerCase(),
-        );
-      if (db.role === "Customer Support") {
-        commands = [];
-        input = "";
-      }
-      if (db.role === "Delivery Manager")
-        commands = commands.filter((c) =>
-          ["Dispatch", "Tracking", "Deliver"].includes(c),
-        );
-      if (!db.owner)
-        commands = commands.filter((c) => !["Refund", "Collect"].includes(c));
-      if (db.role === "Finance Manager") {
-        commands = [];
-        input = "";
-      }
-      if (
-        (db.owner || db.role === "Finance Manager") &&
-        r.method === "cod" &&
-        (r.fulfilment === "Delivered" || r.collectedAt) &&
-        !r.refunded &&
-        !r.settledAt &&
-        (r.state === "cod" || r.collectedAt)
-      ) {
-        input += field("reference");
-        commands.push(r.collectedAt ? "Settle COD" : "Collect COD");
+        if (db.role === "Customer Support") {
+          commands = [];
+          input = "";
+        }
+        if (db.role === "Delivery Manager")
+          commands = commands.filter((c) =>
+            ["Dispatch", "Tracking", "Deliver"].includes(c),
+          );
+        if (!db.owner)
+          commands = commands.filter((c) => !["Refund", "Collect"].includes(c));
+        if (db.role === "Finance Manager") {
+          commands = [];
+          input = "";
+        }
+        if (
+          (db.owner || db.role === "Finance Manager") &&
+          r.method === "cod" &&
+          (r.fulfilment === "Delivered" || r.collectedAt) &&
+          !r.refunded &&
+          !r.settledAt &&
+          (r.state === "cod" || r.collectedAt)
+        ) {
+          input += field("reference");
+          commands.push(r.collectedAt ? "Settle COD" : "Collect COD");
+        }
       }
       if(db.owner||db.role==="Finance Manager"){
          if(r.awaitingStock)input+='<p>Backorder · Receive stock before dispatch.</p>';
@@ -1050,13 +1081,19 @@ function openRow(r, override) {
         h.detail,
     )
     .join("\n");
-  el("#content").innerHTML =
+  const reviewing = t === "orders" && r.review === "Pending";
+  const orderSummary = reviewing
+    ? '<section class="reviewSummary"><strong>Awaiting approval · ' + money(r.total) +
+      '</strong><p>' + (r.lines || []).map(line => esc(line.q) + " × " + esc(line.name || line.sku)).join("<br>") +
+      '</p><small>' + (r.awaitingStock ? "Backorder · stock required" : "Stock reserved") + '</small></section>'
+    : "";
+  el("#content").innerHTML = orderSummary +
     (!db.writer && r.id && t === "products"
       ? '<img src="/admin/' + r.id + '.webp" alt="">'
       : "") +
     (Object.keys(r).length
       ? "<details " +
-        (!db.fields[t] || !commands.includes("Save") ? "open" : "") +
+        (!reviewing && (!db.fields[t] || !commands.includes("Save")) ? "open" : "") +
         "><summary>Record details</summary><pre>" +
         info(r) +
         "</pre></details>"
@@ -1068,7 +1105,7 @@ function openRow(r, override) {
         "</pre></details>"
       : "");
   if (t === "orders" && r.reserved && !r.refunded && !r.cancelled)
-    if (db.owner) invoiceButton(el("#content"), r.id, true);
+    if (db.owner && r.review !== "Pending") invoiceButton(el("#content"), r.id, true);
   groupFields(t);
   if (db.writer && ["products", "slides", "preferences"].includes(t))
     mediaEditor(t, r);
@@ -1094,7 +1131,7 @@ function openRow(r, override) {
   el("#actions").innerHTML = commands
     .map((x, i) =>
       btn(
-        x === "Save" && r.id ? "Save changes" : x,
+        x === "Save" && r.id ? "Save changes" : ["Accept","Deny"].includes(x) ? x + " order" : x,
         'data-action="' + x + '"',
         !i,
       ),
@@ -1106,6 +1143,15 @@ function openRow(r, override) {
   el("#actions").onclick = async (e) => {
     const action = e.target.dataset.action;
     if (!action || pending) return;
+    if (action === "Deny") {
+      const reason = el("#editor [name=denialReason]");
+      if (reason.value.trim().length < 3 || /[<>]/.test(reason.value)) {
+        el("#err").textContent = "Enter a reason for the customer before denying this order.";
+        reason.focus();
+        return;
+      }
+      if (!confirm("Deny order HM-" + r.id + " and release reserved stock? The customer will see your reason.")) return;
+    }
     if (
       [
         "Refund",
@@ -1416,6 +1462,8 @@ function cell(r, k) {
   if (k === "shortage" && r.shortage > 0) return '<b class="shortfall">' + esc(r.shortage) + '</b>';
   if (k === "at") return esc(new Date(r.at).toLocaleString("en-IN"));
   const v = r[k];
+  if (k === "reviewStatus") return '<span class="reviewState" data-review="' + esc(v) + '">' + esc(v) + '</span>';
+  if (k === "fulfilment" && r.review === "Pending") return "Awaiting review";
   if(k==="fulfilment" && r.awaitingStock && !r.cancelled)return "Awaiting stock";
   if(k==="price" && !v && page==="products")return '<span class="needsPrice">Needs price</span>';
  if(k==="hidden" && !v && !r.price && page==="products")return "Listed · enquiry only";

@@ -25,3 +25,7 @@ In Administration → Integrations, check the last verified snapshot and outstan
 Inventory shortfall compares open backorders against Main stock. Inventory staff see aggregate demand per SKU. Review costs in Profit and loss. Dashboard order value includes pending COD. Collections and courier settlement are separate.
 
 After deployment submit /sitemap.xml on the final storefront domain. Before launch verify the owner and restricted roles, concurrent orders, cart edits across devices, provider delivery, backups and restoration, mobile layout and traffic capacity.
+
+## New customer COD orders
+
+Open Sales → All orders → Pending. Open the order and choose Accept order to release it for fulfilment. For Deny order, enter a customer-facing reason and confirm. The customer can view the decision in My Hub. Denial releases reserved stock and removes backorder demand. Only the owner, Administrator, Store Manager and Order Manager can decide. Orders placed before this update follow the earlier workflow.

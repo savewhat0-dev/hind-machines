@@ -184,6 +184,10 @@ async function status(o) {
   }
   return {
     fulfilment: o.fulfilment,
+    review: o.review,
+    denialReason: o.denialReason,
+    cancelled: o.cancelled,
+    awaitingStock: o.awaitingStock,
     tracking: o.tracking,
     refunded: o.refunded,
     state: o.state,
@@ -514,6 +518,7 @@ module.exports = http
             state: "ready",
           };
           o.state = "cod";
+          o.review = "Pending";
           mis.commit(
             o,
             req.headers.cookie?.match(/(?:^|; *)hm_visit=([0-9a-f]{48})/)?.[1],

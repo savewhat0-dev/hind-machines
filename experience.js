@@ -103,7 +103,7 @@ async function syncCustomer(user, merge = false) {
         "   ·   " +
         money.format(o.total) +
         "   ·   " +
-        o.fulfilment +
+        (o.review === "Pending" ? "Awaiting approval" : o.fulfilment) +
         "  ›";
       const text=row.textContent;
       row.replaceChildren();
@@ -165,7 +165,7 @@ function orderPanel(o) {
   d.showModal();
   showRoute(d.querySelector(".journey"), o);
   if (!o.cancelled && !o.refunded) {
-    invoiceButton(d, o.id);
+    if (o.review !== "Pending") invoiceButton(d, o.id);
     if (o.method === "cod" && o.fulfilment === "Unfulfilled" && !o.tracking) {
       const cancel = document.createElement("button");
       cancel.textContent = "Cancel order";
@@ -187,12 +187,17 @@ function orderPanel(o) {
 }
 function showRoute(host, o) {
   if (!host) return;
+  if (o.review === "Denied") {
+    host.classList.add("orderDecision");
+    host.textContent = "Order denied · " + o.denialReason + " · No payment due.";
+    return;
+  }
   if (o.cancelled || o.fulfilment === "Cancelled" || o.refunded) {
     host.textContent = o.refunded ? "Payment refunded" : "Order cancelled";
     return;
   }
   const labels = [
-    "Confirmed",
+    o.review === "Pending" ? "Awaiting approval" : o.awaitingStock ? "Awaiting stock" : "Confirmed",
     "Packed",
     "Shipped",
     "Out for delivery",

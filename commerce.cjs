@@ -232,6 +232,9 @@ module.exports = ({ get, set, sql, token, check, live }) => {
             fulfilment,
             tracking,
             cancelled,
+            review,
+            denialReason,
+            awaitingStock,
             refunded,
             saving,
           }) => ({
@@ -244,6 +247,9 @@ module.exports = ({ get, set, sql, token, check, live }) => {
             fulfilment,
             tracking,
             cancelled,
+            review,
+            denialReason,
+            awaitingStock,
             refunded,
             saving,
           }),
@@ -321,6 +327,7 @@ module.exports = ({ get, set, sql, token, check, live }) => {
         .filter(
           (o) =>
             o.owner &&
+            o.review !== "Pending" &&
             !o.awaitingStock &&
             o.reserved &&
             !o.refunded &&
@@ -335,7 +342,9 @@ module.exports = ({ get, set, sql, token, check, live }) => {
         .slice(0, 50)) {
         const key = "shipping-job:" + o.id;
         const job = get(key) || {};
-        if (job.after > Date.now()) continue;
+        const current = get("order:" + o.id);
+        if (job.after > Date.now() || !current || current.cancelled || current.refunded ||
+            current.review === "Pending" || current.tracking !== o.tracking) continue;
         try {
           const r = await fetch(E.SHIPPING_URL, {
             method: "POST",

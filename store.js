@@ -2476,7 +2476,7 @@ function startCheckout(items, origin) {
     d.method = "cod";
     persist();
     area.innerHTML =
-      '<div class="flow-grid"><section class="box"><h1>Cash on delivery</h1><p>Pay when your order arrives.</p>' +
+      '<div class="flow-grid"><section class="box"><h1>Cash on delivery</h1><p>Pay when your order arrives. Our team will review your order before dispatch.</p>' +
       (rows.some(l=>l.p.availability==="Backorder")?"<p><strong>Backorder</strong> · Ships after restock. Delivery date to be confirmed.</p>":"")+address(d.address) +
       "</section>" +
       prices('<p id="pay-msg" role="alert"></p>' + button("Place Order")) +
@@ -2595,12 +2595,37 @@ function startCheckout(items, origin) {
       details.append(more);
     }
     find("#forward").onclick = () => go(tracking ? 4 : 5);
-    invoiceButton(area.querySelector("aside"), d.id);
+    const summaryBox = area.querySelector("aside");
     const box = area.querySelector(".journey");
     if (box) box.textContent = "Checking shipment…";
     api("status", { id: d.id })
       .then((o) => {
+        if (!area.isConnected) return;
         if (box) showRoute(box, o);
+        if (o.review === "Denied" || o.cancelled || o.refunded) {
+          const denied = o.review === "Denied";
+          area.querySelector("h1").textContent = denied ? "Order denied" : o.refunded ? "Payment refunded" : "Order cancelled";
+          area.querySelector(".success-icon")?.remove();
+          const message = tracking ? null : area.querySelector("section.box p:last-child");
+          if (message) {
+            message.className = "orderDecision";
+            message.textContent = denied ? o.denialReason : "This order is closed.";
+          }
+          summaryBox.querySelector("p").textContent = "Order status";
+          summaryBox.querySelector("strong").textContent = o.fulfilment;
+          summaryBox.querySelector("em").textContent = "No payment due";
+          summaryBox.querySelector("#forward").remove();
+          return;
+        }
+        if (o.review === "Pending") {
+          area.querySelector("h1").textContent = "Order received";
+          const note = tracking ? null : area.querySelector("section.box p:last-child");
+          if (note) note.textContent = "Awaiting store approval. Check My Hub for updates.";
+          summaryBox.querySelector("strong").textContent = "After approval";
+          summaryBox.querySelector("em").textContent = "Pay on delivery";
+          return;
+        }
+        invoiceButton(summaryBox, d.id);
         area.querySelector("h1").textContent =
           o.fulfilment === "Cancelled"
             ? "Order cancelled"
