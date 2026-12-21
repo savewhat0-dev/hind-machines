@@ -39,7 +39,11 @@ module.exports = ({
       .map(([id, name]) => [name, id.replace("slide", "")]),
   );
   const read = () => get("operations"),
-    save = (s) => set("operations", s);
+    save = (s) => {
+      set("operations", s);
+      publicSnapshot = null;
+    };
+  let publicSnapshot;
   for (const p of seed) {
     p.stockBySite.Main = 0;
     p.rating = null;
@@ -128,7 +132,7 @@ module.exports = ({
     record.image = resolveImage(record.image);
   save(initial);
   const orders = () =>
-    sql("select v from kv where k like 'order:%'")
+    sql("select v from kv where k glob 'order:*'")
       .all()
       .map((x) => JSON.parse(x.v))
       .sort((a, b) => b.created - a.created);
@@ -509,6 +513,7 @@ module.exports = ({
         );
         if (action === "Deliver") {
           check(o.fulfilment === "Dispatched");
+          o.deliveredAt = Date.now();
           o.fulfilment = "Delivered";
         } else {
           check(
@@ -516,19 +521,22 @@ module.exports = ({
               a.tracking.trim() &&
               o.fulfilment !== "Delivered",
           );
-          o.tracking = a.tracking;
+          check(a.tracking.trim().length <= 150, "Tracking reference is too long.");
+          o.tracking = a.tracking.trim();
           if(action==="Dispatch"){
             if(o.awaitingStock){
               for(const l of o.lines)if(l.backorder)move(s,l.sku,"Main",-l.q,actor,id);
               o.awaitingStock=false;
             }
-            o.fulfilment="Dispatched";
+            check(o.fulfilment === "Unfulfilled", "This order has already shipped.");
+            o.dispatchedAt = Date.now();
+            o.fulfilment = "Dispatched";
           }
         }
       }
       set("order:" + id, o);
       audit(actor, action, id, o.fulfilment);
-      if(action!=="Save costs")notify(o, action);
+      if (!["Save costs", "Settle COD", "Exception", "Resolve"].includes(action)) notify(o, action);
     } else if (type === "inventory") {
       move(s, a.sku, a.site, int(a.delta, -1000000), actor, String(a.reason));
     } else {
@@ -762,6 +770,16 @@ module.exports = ({
     return result;
   }
   const hash = (v) => crypto.createHash("sha256").update(v).digest();
+  const publicAssets = new Map();
+  for (const name of ["experience.js", "glass.css", "style.css", "base.css", "store.js", "slides.js"]) {
+    const bytes = interfaceAssets.get(name) ?? fs.readFileSync(name);
+    publicAssets.set("/" + name, {
+      bytes,
+      gzip: require("node:zlib").gzipSync(bytes),
+      tag: 'W/"' + hash(bytes).toString("hex") + '"',
+      mime: name.endsWith(".css") ? "text/css" : "text/javascript"
+    });
+  }
 
   async function route(req, res) {
     const url = new URL(req.url, origin),
@@ -808,7 +826,25 @@ module.exports = ({
     function photo(name) {
       res.setHeader("Cache-Control", "private, max-age=1800");
       res.setHeader("X-Content-Type-Options", "nosniff");
-      if (!uploads.has(name)) return file("media/" + name + ".webp");
+      if (!uploads.has(name)) {
+        const filename = "media/" + name + ".webp";
+        const stat = fs.statSync(filename);
+        const tag = 'W/"' + stat.size + '-' + Math.trunc(stat.mtimeMs) + '"';
+        res.setHeader("ETag", tag);
+        res.setHeader("Cache-Control", "private, no-cache");
+        if (req.headers["if-none-match"] === tag) {
+          res.writeHead(304);
+          res.end();
+          return true;
+        }
+        res.setHeader("Content-Type", "image/webp");
+        res.setHeader("Content-Length", stat.size);
+        const stream = fs.createReadStream(filename);
+        stream.on("error", () => res.destroy());
+        res.on("close", () => stream.destroy());
+        stream.pipe(res);
+        return true;
+      }
       return send(
         Buffer.from(
           sql("select bytes from uploads where name=?").get(name).bytes,
@@ -886,6 +922,18 @@ module.exports = ({
         const b = await body();
         commerce.logout(req, res, b.all === true);
         return send({ ok: true });
+      }
+      if (path === "/admin/retry-notifications") {
+        check(owner);
+        await body();
+        check(commerce.current(req) === actor && commerce.role(actor) === "Owner");
+        check(env.NOTIFY_URL?.startsWith("https://") && env.NOTIFY_TOKEN);
+        const count = tx(() => {
+          const result = sql("UPDATE outbox SET attempts=0 WHERE attempts>=8").run();
+          audit(actor, "Retried notifications", String(result.changes));
+          return result.changes;
+        });
+        return send({ count });
       }
       if (path === "/admin/feed") {
         check(owner);
@@ -1100,16 +1148,32 @@ module.exports = ({
             writer ? "Administrator" : "Viewer",
           );
         const s = read();
+        const orderRows = owner || canSee("orders") || canSee("inventory") || role === "Analyst" ? orders() : [];
+        const committed = new Map();
+        if (canSee("inventory")) {
+          for (const order of orderRows) {
+            if (order.cancelled || order.refunded || !order.awaitingStock) continue;
+            for (const line of order.lines || []) {
+              if (line.backorder) committed.set(line.sku, (committed.get(line.sku) || 0) + Number(line.q));
+            }
+          }
+        }
         for (const k of Object.keys(s)) if (!canSee(k)) s[k] = [];
         s.cards.forEach((r) => delete r.hash);
         return send({
           ...s,
           fields,
+          backorderUnits: Object.fromEntries(committed),
           images,
           uploads: [...uploads].reverse(),
           originals: aliases,
           timezone: env.REPORT_TIMEZONE || "Asia/Kolkata",
           pins: owner?[...pins]:[],
+          maintenance: owner ? {
+            lastBackup: get("backup:last"),
+            backupFailed: get("backup:failed"),
+            ...sql("SELECT count(*) FILTER (WHERE attempts < 8) AS queued, count(*) FILTER (WHERE attempts >= 8) AS failed FROM outbox").get()
+          } : null,
           integrations: owner
             ? {
                 Google: !!env.GOOGLE_CLIENT_ID,
@@ -1125,13 +1189,14 @@ module.exports = ({
                 Date.now() - 300000,
               ).n
             : null,
-          financials: (owner||role==="Finance Manager") ? require("./financials.cjs")(orders(),s.expenses):null,
+          financials: (owner||role==="Finance Manager") ? require("./financials.cjs")(orderRows, s.expenses):null,
           allowedModules,
           role,
           sessions: owner ? commerce.sessions() : [],
           orders: (!owner && (canSee("orders") || role === "Analyst")
-            ? orders().map(
+            ? orderRows.map(
                 ({
+                  goodsCost, logisticsCost, otherCost, awaitingStock, collectedAt, settledAt,
                   created,
                   total,
                   state,
@@ -1153,12 +1218,13 @@ module.exports = ({
                   fulfilment,
                   lines,
                   id,
-                  ...(role==="Finance Manager"?{goodsCost:get("order:"+id).goodsCost,logisticsCost:get("order:"+id).logisticsCost,otherCost:get("order:"+id).otherCost}:{}),
+                  awaitingStock, collectedAt, settledAt,
+                  ...(role === "Finance Manager" ? { goodsCost, logisticsCost, otherCost } : {}),
                   address: {},
                 }),
               )
             : canSee("orders")
-              ? orders()
+              ? orderRows
               : []
           ).map(({ signature, ...o }) => o),
           customers:
@@ -1191,8 +1257,9 @@ module.exports = ({
                   department: a.department,
                   joined: a.joined,
                   role: a.role,
+                  inviteExpires: a.invite ? new Date(a.expires).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : undefined,
                   access: a.invite
-                    ? "Invited"
+                    ? (a.expires <= Date.now() ? "Expired" : "Invited")
                     : a.disabled
                       ? "Suspended"
                       : "Active",
@@ -1208,6 +1275,7 @@ module.exports = ({
       }
       if (path === "/admin/change" && writer) {
         const b = await body();
+        check(commerce.current(req) === actor && commerce.role(actor) === role, "Session changed. Sign in again.");
         check(
           canWrite(b.type === "bulk" ? b.target : b.type),
           "Permission denied",
@@ -1327,7 +1395,7 @@ module.exports = ({
     }
     if (path === "/delivery-route.png" && req.method === "GET")
       return send(fs.readFileSync("delivery-route.png"), "image/png");
-    if (path === "/health") return send({ ok: !!read() });
+    if (path === "/health") return send({ ok: !!sql("SELECT 1 FROM kv WHERE k='operations'").get() });
     if (path === "/event") {
       if (req.headers.dnt === "1" || req.headers["sec-gpc"] === "1")
         return send({});
@@ -1390,20 +1458,21 @@ module.exports = ({
       /quote/i.test(path + params.get("page"))
     )
       return redirect();
-    if (
-      [
-        "/experience.js",
-        "/glass.css",
-        "/style.css",
-        "/base.css",
-        "/store.js",
-        "/slides.js",
-      ].includes(path)
-    ) {
-      res.setHeader("Cache-Control", "no-cache");
-      return file(path.slice(1));
+    const asset = publicAssets.get(path);
+    if (asset) {
+      res.setHeader("Cache-Control", "public, no-cache");
+      res.setHeader("Vary", "Accept-Encoding");
+      res.setHeader("ETag", asset.tag);
+      if (req.headers["if-none-match"] === asset.tag) {
+        res.writeHead(304);
+        res.end();
+        return true;
+      }
+      const gzip = req.headers["accept-encoding"]?.split(",").some(value => value.trim() === "gzip");
+      if (gzip) res.setHeader("Content-Encoding", "gzip");
+      return send(gzip ? asset.gzip : asset.bytes, asset.mime);
     }
-    const s = read(),
+    const s = (publicSnapshot ??= read()),
       allowed = (id) =>
         !id || s.products.some((p) => listed(p) && String(p.id) === String(id));
     const imageAllowed = (name) =>
@@ -1426,6 +1495,15 @@ module.exports = ({
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")
         .replaceAll('"', "&quot;");
+    if (path === "/robots.txt")
+      return send("User-agent: *\nAllow: /\nSitemap: " + origin + "/sitemap.xml\n", "text/plain");
+    if (path === "/sitemap.xml") {
+      const links = ["/", "/?page=products", "/?page=help",
+        ...s.products.filter(listed).map(item => "/?page=products&item=" + item.id),
+        ...s.pages.filter(item => item.published).map(item => "/pages/" + item.slug)];
+      return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+        links.map(link => "<url><loc>" + esc(origin + link) + "</loc></url>").join("") + "</urlset>", "application/xml");
+    }
     if (path.startsWith("/pages/")) {
       const p = s.pages.find((p) => p.published && p.slug === path.slice(7));
       if (p)
@@ -1480,6 +1558,21 @@ module.exports = ({
       .filter((x) => !x.disabled && allowed(x.product) && imageAllowed(x.image))
       .sort((a, b) => a.position - b.position);
     const pref = s.preferences[0];
+    const item = products.find(p => String(p.id) === params.get("item"));
+    const section = params.get("page");
+    const canonical = origin + (item ? "/?page=products&item=" + item.id :
+      ["products", "help"].includes(section) ? "/?page=" + section : "/");
+    const title = item ? item.name + " | Hind Machines" :
+      section === "products" ? "All equipment | Hind Machines" :
+      section === "help" ? "Support | Hind Machines" : pref.title;
+    const description = item ? [item.name, item.category, item.availability, item.dispatch].filter(Boolean).join(" · ") : pref.description;
+    const image = item ? item.image : "/media/" + (imageAllowed(pref.image) ? pref.image : "hind-tractor-sunrise") + ".webp";
+    const privatePage = req.url.startsWith("/my-hub/") || path === "/login" || section === "hub" || params.has("checkout") || params.has("flow");
+    if (privatePage) res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    const metadata = '<title>' + esc(title) + '</title><meta name="description" content="' + esc(description) +
+      '"><meta property="og:title" content="' + esc(title) + '"><meta property="og:image" content="' +
+      esc(origin + image) + '">' + (privatePage ? "" : '<link rel="canonical" href="' + esc(canonical) + '">');
+
     const intro = path === "/" && !params.size ? '<dialog open class="opening" aria-hidden="true" inert><div class="ignite"><img src="/hind-machines-logo.png" alt="" width="92" height="92" fetchpriority="high"><b>HIND <span>MACHINES</span></b></div></dialog>' : "";
     return send(
       html.replace('<a class="skip"',intro+'<a class="skip"')
@@ -1533,7 +1626,7 @@ module.exports = ({
         .replace(
           /<title>.*?<\/title>/,
           () =>
-            `<title>${esc(pref.title)}</title><meta name="description" content="${esc(pref.description)}"><meta property="og:image" content="${origin}/media/${imageAllowed(pref.image) ? pref.image : "hind-tractor-sunrise"}.webp">`,
+            metadata,
         )
         .replace('src="/media/hind-tractor-sunrise.webp"', () =>
           slides.length

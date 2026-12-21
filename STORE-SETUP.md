@@ -15,3 +15,13 @@
 Enter default logistics per order in Preferences. Actual freight and other order-specific charges can be recorded in Orders → Save costs. A product purchase cost is copied into the order total cost when reserved. A later catalogue change does not rewrite old orders. Fill missing costs in that order. Record general expenses once under Expenses. Do not repeat order-specific charges there.
 
 Profit and loss shows collected revenue less refunds, goods used, recorded freight, additional order charges and expenses. COD pending collection is separate. Courier settlement does not count as a second sale. Returned goods received back are excluded from cost of goods. Enter zero for confirmed free freight. Missing costs make the result provisional. This is a before-tax management report, not statutory accounting.
+
+## Operations update
+
+Production with DATA_DIR creates a verified SQLite snapshot in DATA_DIR/backups when due, with hourly checks and a 24-hour interval. The default folder retains seven timestamped snapshots. A custom BACKUP_DIR has unlimited retention unless BACKUP_KEEP is set to an integer of at least two. Use a dedicated directory. Allow enough disk space for the database, temporary copy and retained snapshots. Arrange separate off-site storage for recovery after disk loss.
+
+In Administration → Integrations, check the last verified snapshot and outstanding messages. Owner retry requeues failed messages with their original idempotency keys. Configure a notification adapter that deduplicates those keys. Retry delays restart with the process.
+
+Inventory shortfall compares open backorders against Main stock. Inventory staff see aggregate demand per SKU. Review costs in Profit and loss. Dashboard order value includes pending COD. Collections and courier settlement are separate.
+
+After deployment submit /sitemap.xml on the final storefront domain. Before launch verify the owner and restricted roles, concurrent orders, cart edits across devices, provider delivery, backups and restoration, mobile layout and traffic capacity.

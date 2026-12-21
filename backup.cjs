@@ -15,6 +15,7 @@ async function snapshot(db, dest) {
   } finally {
     check.close();
   }
+  fs.chmodSync(filename + ".part", 0o600);
   fs.renameSync(filename + ".part", filename);
   return filename;
 }

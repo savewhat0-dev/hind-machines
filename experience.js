@@ -1,7 +1,7 @@
 let syncing = false,
   profileKey = "",
   queue = Promise.resolve();
-function saveRemote(key, data) {
+function saveRemote(key, data, previous) {
   const field =
     key === "hind-machines-cart-v1"
       ? "cart"
@@ -13,8 +13,14 @@ function saveRemote(key, data) {
   if (!profileKey || !field || syncing) return;
   const email = profileKey,
     copy = structuredClone(data);
+  const patch = field !== "addresses" && !!previous;
+  if (patch) {
+    for (const id of Object.keys(copy))
+      if (copy[id] === previous[id]) delete copy[id];
+    if (!Object.keys(copy).length) return;
+  }
   queue = queue
-    .then(() => api("profile", { email, update: { field, data: copy } }))
+    .then(() => api("profile", { email, update: { field, data: copy, patch } }))
     .catch(() => announce("Saved locally. Account sync unavailable."));
 }
 async function syncCustomer(user, merge = false) {
@@ -58,13 +64,14 @@ async function syncCustomer(user, merge = false) {
     }
     if (p.addresses) save("hm-addresses-" + profileKey, p.addresses);
     updateCart();
+    document.dispatchEvent(new Event("wishlist-change"));
     renderProducts();
   } finally {
     syncing = false;
   }
   if (merge) {
-    saveRemote("hind-machines-cart-v1", cart);
-    saveRemote("hind-machines-saved-v1", saved);
+    saveRemote("hind-machines-cart-v1", cart, p.cart || {});
+    saveRemote("hind-machines-saved-v1", saved, p.saved || {});
   }
   const hub = document.querySelector("#accountOrders");
   if (hub) {
@@ -124,6 +131,33 @@ function orderPanel(o) {
     line.textContent =
       l.q + " × " + l.name + " · " + money.format(l.price * l.q);
     d.querySelector(".lineItems").append(line);
+  }
+  if (o.fulfilment === "Delivered" || o.cancelled || o.refunded) {
+    const reorder = document.createElement("button");
+    reorder.textContent = "Add available items again";
+    reorder.onclick = () => {
+      let added = 0;
+      let requested = 0;
+      for (const line of o.lines) {
+        requested += line.q;
+        const product = catalog.find(item => item.id === line.id);
+        if (!product?.price || !product.limit) continue;
+        const quantity = Math.min(line.q, product.limit - (cart[line.id] || 0));
+        if (quantity <= 0) continue;
+        cart[line.id] = (cart[line.id] || 0) + quantity;
+        added += quantity;
+      }
+      if (!added) {
+        reorder.textContent = "No more units available";
+        return;
+      }
+      save("hind-machines-cart-v1", cart);
+      updateCart();
+      d.close();
+      showScreen("cart");
+      announce(added + " of " + requested + " units added at current prices.");
+    };
+    d.append(reorder);
   }
   document.body.append(d);
   d.querySelector("button").onclick = () => d.close();

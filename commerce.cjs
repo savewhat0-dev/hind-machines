@@ -56,6 +56,9 @@ module.exports = ({ get, set, sql, token, check, live }) => {
             /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email),
           "Check role and work email.",
         );
+        check(b.email.length <= 120 && !list.some(other =>
+          other !== a && other.email?.toLowerCase() === b.email.toLowerCase()
+        ), "Use a unique staff email address.");
         Object.assign(a, {
           role: b.role,
           email: b.email.slice(0, 120),
@@ -198,7 +201,13 @@ module.exports = ({ get, set, sql, token, check, live }) => {
                   : typeof v === "boolean"),
             ),
         );
-        state[field] = Object.fromEntries(entries.filter(([, v]) => v));
+        const updated = b.update.patch === true ? { ...state[field] } : {};
+        for (const [id, value] of entries) {
+          if (value) updated[id] = value;
+          else delete updated[id];
+        }
+        check(Object.keys(updated).length <= 3000);
+        state[field] = updated;
       }
       set(key, state);
       return { ok: true };

@@ -41,6 +41,8 @@ const names = {
   site: "Location",
   ref: "Reference",
   paymentStatus: "Payment status",
+  committed: "Backordered",
+  shortage: "Shortfall",
   quantity: "Quantity",
   at: "Date and time",
   alt: "Alternative text",
@@ -84,20 +86,11 @@ let db,
   pending = false;
 const dialog = el("#editor"),
   sum = (arr, fn) => arr.reduce((v, x) => v + fn(x), 0);
-// Home and Analytics place filters inside #out. Park them outside it
-// before Live View, retries or another screen replaces that subtree.
-function parkToolbar() {
-  let tools = el("#tools");
-  if (!tools) {
-    tools = document.createElement("div");
-    tools.id = "tools";
-    tools.className = "row";
-  }
-  el("#head").after(tools);
-  tools.hidden = true;
-  return tools;
-}
+// The toolbar belongs to the permanent shell, never to replaceable page content.
+const toolbar = el("#tools");
+let loadSequence = 0;
 async function load() {
+  const request = ++loadSequence;
   try {
     const res = await fetch("/admin/data", {
       headers: {
@@ -107,11 +100,18 @@ async function load() {
     });
     if (res.status === 401) return location.replace("/admin/login");
     if (!res.ok) throw Error("Could not load operations.");
-    db = await res.json();
+    const snapshot = await res.json();
+    if (request !== loadSequence) return;
+    db = snapshot;
     el("#actor").textContent = (db.actor || "Staff") + " · " + (db.role || "Staff");
+    db.pricedSkus = new Set(db.products.filter(product => product.price).map(product => product.sku));
+    const demand = new Map(Object.entries(db.backorderUnits || {}));
     db.inventory = db.products.flatMap((p) =>
-      Object.entries(p.stockBySite).map(([site, stock]) => ({
+      Object.entries(p.stockBySite ?? {}).map(([site, stock]) => ({
         sku: p.sku,
+        committed: site === "Main" ? demand.get(p.sku) || 0 : 0,
+        shortage: Math.max(0, (site === "Main" ? demand.get(p.sku) || 0 : 0) - stock),
+        status: !stock ? "Out of stock" : stock < 6 ? "Low stock" : "In stock",
         site,
         stock,
         name: p.name,
@@ -119,7 +119,7 @@ async function load() {
     );
     db.hidden = db.products.filter((p) => p.hidden);
     db.orders.forEach((o) => {
-      o.customer = o.address.name;
+      o.customer = o.address?.name || o.customer || "—";
       o.date = date(o.created);
       o.paymentStatus = o.cancelled
         ? "Cancelled"
@@ -139,7 +139,7 @@ async function load() {
       );
       Object.assign(c, {
         orderCount: list.length,
-        city: list[0]?.address.city,
+        city: list[0]?.address?.city,
         lastOrder: list[0]?.date,
         spend: sum(list, (o) => (o.refunded ? 0 : o.total)),
         orders: list.map((o) => o.id),
@@ -166,7 +166,10 @@ async function load() {
     prepareWorkspace();
     navigate();
   } catch (e) {
-    parkToolbar();
+    if (request !== loadSequence) return;
+    toolbar.hidden = true;
+    window.stopEarth?.();
+    document.body.classList.remove("earth");
     el("#out").innerHTML =
       "<article>" +
       esc(e.message) +
@@ -177,7 +180,7 @@ async function load() {
 function navigate() {
   el("main").scrollTop = 0;
   page = location.hash.slice(1) || "overview";
-  if (!el('[data-go="' + CSS.escape(page) + '"]')) page = "overview";
+  if (!el('aside button[data-go="' + CSS.escape(page) + '"]')) page = "overview";
   if (db?.allowedModules && !db.allowedModules.includes(page))
     page = db.allowedModules[0];
   type = [
@@ -217,13 +220,13 @@ const cols = {
   expenses: "name category incurred amount",
   couriers: "name contact",
   support: "name reference status",
-  staff: "name role department email access",
+  staff: "name role department email access inviteExpires",
   variants: "sku name variant price",
   orders: "id date customer paymentStatus fulfilment total",
   drafts: "name sku quantity order",
   products: "name sku brand category price hidden",
   hidden: "name sku category",
-  inventory: "sku name site stock",
+  inventory: "sku name site stock committed shortage status",
   collections: "name description",
   customers: "name email phone city orderCount spend",
   segments: "name count",
@@ -242,7 +245,7 @@ const within = (t) => (!start || date(t) >= start) && (!end || date(t) <= end);
 const tile = (title, value, k) =>
   `<button class="tile" data-go="${k}">${title}<strong>${esc(value)}</strong></button>`;
 function render() {
-  const tools = parkToolbar();
+  toolbar.hidden = page === "live";
   document.body.classList.toggle("earth", page === "live");
   if (page === "live") {
     updateHeader();
@@ -251,7 +254,6 @@ function render() {
   }
   window.stopEarth?.();
   updateHeader();
-  tools.hidden = false;
   if (specialPage()) return;
   const analytics = ["overview", "dashboard", "reports"].includes(page);
   const add =
@@ -303,9 +305,7 @@ function render() {
     ),
     list = all.filter((o) => !analytics || within(o.created)),
     total = sum(list, (o) => o.total);
-  const low = db.inventory.filter(
-    (i) => i.stock < 6 && db.products.some((p) => p.sku === i.sku && p.price),
-  );
+  const low = db.inventory.filter(i => i.stock < 6 && db.pricedSkus.has(i.sku));
   let top = page === "history" ? historySummary() : "";
   rows = db[page] || [];
   columns = (cols[page] || cols.orders).split(" ");
@@ -323,7 +323,7 @@ function render() {
             (o) => o.total,
           )
         : null;
-    top = `<div class="tiles">${tile("Sales", money(total), "reports")}${tile("Orders", list.length, "orders")}${tile("Average order", money(total / (list.length || 1)), "reports")}${tile("Low stock · under 6", low.length, "inventory")}</div><article class="row">${go("orders", db.orders.filter((o) => o.fulfilment === "Unfulfilled").length + " to fulfil " + arrow)}${go("purchases", db.purchases.filter((p) => p.received < p.quantity).length + (db.purchases.filter((p) => p.received < p.quantity).length === 1 ? " open receipt " : " open receipts ") + arrow)}${low
+    top = `<div class="tiles">${tile("Order value", money(total), "reports")}${tile("Orders", list.length, "orders")}${tile("Average order", money(total / (list.length || 1)), "reports")}${tile("Low stock · under 6", low.length, "inventory")}</div><article class="row">${go("orders", db.orders.filter((o) => o.fulfilment === "Unfulfilled").length + " to fulfil " + arrow)}${go("purchases", db.purchases.filter((p) => p.received < p.quantity).length + (db.purchases.filter((p) => p.received < p.quantity).length === 1 ? " open receipt " : " open receipts ") + arrow)}${low
       .slice(0, 3)
       .map((p) =>
         btn(
@@ -354,7 +354,7 @@ function render() {
         if (report === "Products")
           o.lines.forEach((l) => record(l.sku || l.id, l.q, l.q * l.price));
         else if (report === "Customers")
-          record(o.owner || o.address.name, 1, o.total);
+          record(o.owner || o.address?.name || "Guest", 1, o.total);
         else if (o.coupon) record(o.coupon, 1, o.saving);
       }
       rows = [...map.values()];
@@ -375,7 +375,8 @@ function render() {
     products: "category",
     hidden: "category",
     orders: "paymentStatus",
-    inventory: "site",
+    inventory: "status",
+    staff: "access",
   }[page];
   el("#tools").innerHTML =
     (analytics
@@ -422,7 +423,6 @@ function render() {
     '<div id="table"></div>';
 
   if (page === "overview") {
-    el("#table").before(el("#tools"));
     el("#head").insertAdjacentHTML(
       "beforeend",
       btn("Create order", 'data-draft="1"', true),
@@ -493,7 +493,7 @@ function render() {
       grid.className = "homegrid";
       container.after(grid);
       grid.innerHTML =
-        "<article><h3>Total sales · last 7 days</h3><strong>" +
+        "<article><h3>Order value · last 7 days</h3><strong>" +
         money(sum(values, (n) => n)) +
         "</strong>" +
         chart(values, "trend") +
@@ -528,7 +528,6 @@ function render() {
       ];
     }).filter(([day]) => !start || day >= start);
     const peak = Math.max(1, ...series.map((x) => x[1]));
-    el("#table").before(el("#tools"));
     el("#out")
       .querySelector(".tiles")
       .insertAdjacentHTML(
@@ -578,6 +577,11 @@ function render() {
     direction = 1;
   function draw() {
     const allRows = filtered();
+    if (page === "reports" || page === "inventory" || page === "orders") {
+      const headline = reportSummary(allRows);
+      el("#summary")?.remove();
+      el("#table").before(headline);
+    }
     if (sortBy)
       allRows.sort(
         (a, b) =>
@@ -703,10 +707,12 @@ function render() {
   if (analytics) {
     el("#start").onchange = (e) => {
       start = e.target.value;
+      if (end && start > end) end = start;
       render();
     };
     el("#end").onchange = (e) => {
       end = e.target.value;
+      if (end && start > end) start = end;
       render();
     };
     if (el("#report"))
@@ -718,7 +724,7 @@ function render() {
       el("#csv").onclick = async () => {
         await postAccess("export", { page });
         const a = document.createElement("a");
-        a.download = report + ".csv";
+        a.download = (page === "reports" ? report : page) + "-" + date(Date.now()) + ".csv";
         a.href = URL.createObjectURL(
           new Blob([
             [columns, ...filtered().map((r) => columns.map((k) => r[k]))]
@@ -917,7 +923,7 @@ function openRow(r, override) {
         if (r.state === "paid" && (!r.reverse || r.receivedAt))
           commands.push("Refund");
       }
-      if (r.fulfilment === "Unfulfilled") commands.push("Cancel");
+      if (r.fulfilment === "Unfulfilled" && (!r.rid || r.refunded) && (r.state !== "paid" || r.refunded)) commands.push("Cancel");
       if (
         !r.refunded &&
         r.method === "cod" &&
@@ -1013,7 +1019,7 @@ function openRow(r, override) {
         .join("") +
       "</select></label>";
     commands = r.name ? ["Update profile", "Reset access"] : ["Invite"];
-    if (r.name && r.access !== "Invited")
+    if (r.name && ["Suspended","Active"].includes(r.access))
       input += btn(
         r.access === "Active" ? "Suspend access" : "Restore access",
         'id="access"',
@@ -1256,7 +1262,7 @@ function alerts() {
     ...db.inventory
       .filter(
         (x) =>
-          x.stock < 6 && db.products.some((p) => p.sku === x.sku && p.price),
+          x.stock < 6 && db.pricedSkus.has(x.sku),
       )
       .map((x) => [
         "inventory",
@@ -1407,6 +1413,7 @@ function cell(r, k) {
       '" alt="">' +
       esc(optionLabel("image", r.image))
     );
+  if (k === "shortage" && r.shortage > 0) return '<b class="shortfall">' + esc(r.shortage) + '</b>';
   if (k === "at") return esc(new Date(r.at).toLocaleString("en-IN"));
   const v = r[k];
   if(k==="fulfilment" && r.awaitingStock && !r.cancelled)return "Awaiting stock";

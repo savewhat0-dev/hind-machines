@@ -45,8 +45,16 @@ db.exec(
 db.exec(
   "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT); CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,phone TEXT UNIQUE,sub TEXT UNIQUE,name TEXT)",
 );
-const sql = (q) => db.prepare(q),
-  get = (k) =>
+// Reuse frequently executed statements without retaining arbitrary SQL forever.
+const statements = new Map();
+function sql(q) {
+  if (!statements.has(q)) {
+    if (statements.size >= 100) statements.delete(statements.keys().next().value);
+    statements.set(q, db.prepare(q));
+  }
+  return statements.get(q);
+}
+const get = (k) =>
     JSON.parse(sql("select v from kv where k=?").get(k)?.v || "null"),
   set = (k, v) =>
     sql("insert or replace into kv values(?,?)").run(k, JSON.stringify(v));
@@ -207,21 +215,32 @@ const mis = require("./mis.cjs")({
   commerce,
 });
 let backupTimer;
-if (E.BACKUP_DIR) {
+const backupDirectory = E.BACKUP_DIR || (live && E.DATA_DIR && require("node:path").join(E.DATA_DIR, "backups"));
+if (backupDirectory) {
   let running = false;
   const runBackup = async () => {
     if (running) return;
     running = true;
     try {
-      await require("./backup.cjs")(db, E.BACKUP_DIR);
+      await require("./backup.cjs")(db, backupDirectory);
+      const directory = require("node:path");
+      const copies = fs.readdirSync(backupDirectory)
+        .filter(name => /^hind-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.sqlite$/.test(name)).sort();
+      const keep = Number(E.BACKUP_KEEP || (E.BACKUP_DIR ? 0 : 7));
+      if (Number.isSafeInteger(keep) && keep >= 2)
+        for (const file of copies.slice(0, -keep)) fs.unlinkSync(directory.join(backupDirectory, file));
+      set("backup:failed", null);
       set("backup:last", Date.now());
     } catch {
+      set("backup:failed", Date.now());
       console.error("Snapshot failed. Check backup storage.");
     } finally {
       running = false;
     }
   };
-  backupTimer = setInterval(runBackup, 86400000);
+  backupTimer = setInterval(() => {
+    if (Date.now() - (get("backup:last") || 0) >= 86400000) void runBackup();
+  }, 3600000);
   backupTimer.unref();
   if (Date.now() - (get("backup:last") || 0) > 86400000) void runBackup();
 }
@@ -239,7 +258,7 @@ module.exports = http
     { requestTimeout: 30000, headersTimeout: 10000 },
     async (req, res) => {
       res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Referrer-Policy", "same-origin");
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
       res.setHeader(
         "Permissions-Policy",
         "camera=(), microphone=(), geolocation=(), payment=()",
@@ -250,7 +269,7 @@ module.exports = http
       try {
         res.setHeader(
           "Content-Security-Policy",
-          "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com",
+          "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob: https://*.googleusercontent.com; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com",
         );
         if (req.method === "GET" && req.url.startsWith("/my-hub/")) {
           const url = new URL(req.url, origin),

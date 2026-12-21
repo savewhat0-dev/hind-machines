@@ -139,7 +139,7 @@ function specialPage() {
     h.textContent = title;
     p.textContent = detail;
     item.append(h, p);
-    if (fn) {
+    if (action && fn) {
       const b = document.createElement("button");
       b.textContent = action;
       b.onclick = fn;
@@ -231,6 +231,22 @@ function specialPage() {
       db.pins.length + " delivery PIN codes",
       db.pins.join(" · ") || "No delivery areas configured",
     );
+  if (db.maintenance && ["integrations", "notifications"].includes(page)) {
+    const {lastBackup, backupFailed, queued, failed} = db.maintenance;
+    if (page === "integrations" || backupFailed)
+      row(backupFailed ? "Backup needs attention" : "Last verified backup",
+        lastBackup ? new Date(lastBackup).toLocaleString("en-IN") : "No verified snapshot yet");
+    if (page === "integrations" || failed || queued)
+      row("Order notifications", queued + " queued · " + failed + " failed after retries",
+        failed && db.integrations.Notifications ? "Retry failed" : "", async () => {
+          try {
+            await postAccess("retry-notifications", {});
+            await load();
+          } catch {
+            row("Retry unavailable", "Check the notification service and refresh.");
+          }
+        });
+  }
   if (page === "integrations")
     for (const [k, v] of Object.entries(db.integrations))
       row(k, v ? "Configured" : "Disabled");
@@ -353,4 +369,69 @@ function enhanceWorkspace(list, total, all) {
       (base ? " (" + ((total / base - 1) * 100).toFixed(1) + "%)" : "");
   }
   block.before(note);
+  if (page === "dashboard" || page === "overview") showFulfilmentChart(list);
+}
+
+function reportSummary(records) {
+  const panel = document.createElement("section");
+  panel.id = "summary";
+  panel.setAttribute("aria-live", "polite");
+  const inventory = page === "inventory" || (page === "reports" && report === "Inventory");
+  const grouped = page === "reports" && !inventory && report !== "Sales";
+  const active = records.filter(order => order.reserved && !order.cancelled && !order.refunded);
+  const metrics = inventory ? [
+    ["Units on hand", sum(records, row => row.stock)],
+    ["Out of stock", records.filter(row => !row.stock).length],
+    ["Backordered units", sum(records, row => row.committed)],
+    ["Units to source", sum(records, row => row.shortage)]
+  ] : grouped ? [
+    ["Groups", records.length],
+    [report === "Products" ? "Units" : "Orders", sum(records, row => row.units)],
+    [report === "Discounts" ? "Savings" : "Order value", money(sum(records, row => row.value))]
+  ] : [
+    ["Open for dispatch", active.filter(row => row.fulfilment === "Unfulfilled").length],
+    ["Awaiting stock", active.filter(row => row.awaitingStock).length],
+    ["Collected", money(sum(active, row => row.state === "paid" ? row.total : 0))],
+    ["COD due", money(sum(active, row => row.state === "cod" ? row.total : 0))]
+  ];
+  for (const [name, value] of metrics) {
+    const item = document.createElement("div");
+    item.textContent = name;
+    const number = document.createElement("strong");
+    number.textContent = value;
+    item.append(number);
+    panel.append(item);
+  }
+  return panel;
+}
+
+function showFulfilmentChart(orders) {
+  const chart = document.createElement("article");
+  chart.className = "fulfilmentChart";
+  const headline = document.createElement("h3");
+  headline.textContent = "Fulfilment · " + orders.length + " orders";
+  chart.append(headline);
+  const track = document.createElement("div");
+  track.className = "fulfilmentTrack";
+  chart.append(track);
+  const groups = new Map();
+  for (const order of orders) {
+    const stage = order.awaitingStock ? "Awaiting stock" : order.fulfilment || "Processing";
+    groups.set(stage, (groups.get(stage) || 0) + 1);
+  }
+  if (!orders.length) chart.append("No orders in this period");
+  const colors = ["#ba1529", "#30486b", "#148568", "#b56a12", "#795ba5"];
+  let index = 0;
+  for (const [stage, count] of groups) {
+    const amount = count / orders.length * 100;
+    const part = document.createElement("span");
+    part.style.width = amount + "%";
+    part.style.backgroundColor = colors[index++ % colors.length];
+    track.append(part);
+    const caption = document.createElement("span");
+    caption.style.borderColor = part.style.backgroundColor;
+    caption.textContent = stage + " · " + count + " (" + Math.round(amount) + "%)";
+    chart.append(caption);
+  }
+  el("#out .tiles").after(chart);
 }

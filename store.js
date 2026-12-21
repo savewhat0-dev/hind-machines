@@ -29,8 +29,9 @@ const read = (key) => {
 };
 const save = (key, value) => {
   try {
+    const previous = read(key);
     localStorage.setItem(key, JSON.stringify(value));
-    saveRemote(key, value);
+    saveRemote(key, value, previous);
   } catch {
     /* The storefront still works when storage is unavailable. */
   }
@@ -436,11 +437,11 @@ function renderProducts(animate = false, keepPage = false) {
             '">' +
             '<div class="product-visual"><button type="button" class="open-product" data-product-action="detail" aria-label="View ' +
             product.category.toLowerCase() +
-            ' details"><img style="' +
+            ' details"><img alt="" style="' +
             product.fit +
             '" src="' +
             product.image +
-            '" alt="" width="480" height="380" loading="lazy" decoding="async"></button>' +
+            '" width="480" height="380" loading="lazy" decoding="async"></button>' +
             '<span class="stock' +
             (product.stock === "Sale"
               ? " sale"
@@ -1979,7 +1980,14 @@ new MutationObserver(checkRows).observe(find("#cart-lines"), {
 });
 checkRows();
 addEventListener("storage", (e) => {
+  if (e.key === "hind-machines-saved-v1") {
+    for (const id of Object.keys(saved)) delete saved[id];
+    Object.assign(saved, read(e.key));
+    document.dispatchEvent(new Event("wishlist-change"));
+    renderProducts();
+  }
   if (e.key === flowCart) {
+    for (const id of Object.keys(cart)) delete cart[id];
     Object.assign(cart, read(flowCart));
     updateCart();
   }

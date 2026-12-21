@@ -761,3 +761,43 @@ body:has(#actor) #mis-navigation :focus-visible {
 @media(max-width:580px){#hub .hub-actions>*{padding:10px;font-size:13px}#accountOrders .accountOrder img{width:40px;height:40px}#accountOrders .accountOrder span{min-width:0}}
 
 .codPolicy{color:#535861;font-weight:600;font-size:13px;margin:10px 0;line-height:1.5}#large-order{color:#ae0519;text-decoration:underline}
+
+#summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 16px;
+  padding: 18px 20px;
+  margin: 14px 0;
+  border: 1px solid #e3e5e9;
+  border-radius: 16px;
+  background: white;
+  font-size: 13px;
+  color: #505763;
+}
+#summary strong {
+  display: block;
+  font-size: clamp(18px, 2vw, 25px);
+  color: #16191e;
+  font-variant-numeric: tabular-nums;
+}
+.shortfall { color: #b11829; }
+.fulfilmentChart { margin: 14px 0; }
+.fulfilmentChart > span {
+  display: inline-block;
+  margin: 6px 18px 0 0;
+  padding-left: 8px;
+  border-left: 3px solid;
+  font-variant-numeric: tabular-nums;
+}
+.fulfilmentTrack {
+  display: flex;
+  overflow: hidden;
+  background: #eef0f3;
+  height: 12px;
+  border-radius: 10px;
+  margin: 12px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fulfilmentTrack span { animation: growStage .35s ease-out; transform-origin: left; }
+  @keyframes growStage { from { transform: scaleX(0); } }
+}
